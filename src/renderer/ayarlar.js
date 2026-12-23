@@ -104,7 +104,7 @@ const SEKME = {
     h('h2', {}, 'Uygulama'), kutu('Bilgisayar açılınca ekrana gelsin', '', A.bilgisayarlaAcil, v => kaydet({ bilgisayarlaAcil: v })),
     kutu('Düşük sistem modu', 'Daha az kare çizer ve ekran kartını kullanmaz. Değişiklik uygulamayı kapatıp açınca tamamlanır.', A.dusukSistem, v => kaydet({ dusukSistem: v })),
     h('h2', {}, 'Kısayollar'), h('ul', {}, [['Ctrl+Alt+Boşluk', 'Sesli konuşmaya başla'], ['Ctrl+Alt+S', 'Yaptığı işi ve konuşmayı durdur'], ['Tıkla', 'Sev'], ['Çift tıkla', 'Konuş'], ['Basılı tut', 'Taşı'], ['Sağ tıkla', 'Menü']].map(([a, b]) => h('li', {}, h('b', {}, a), h('span', {}, b)))),
-    h('p.soluk', {}, 'PetPi ' + D.surum),
+    h('p.soluk', {}, 'PetPi ' + D.surum + '. Güncellemede ayarların, hafızan ve sohbetlerin korunur, öncesinde yedekleri alınır.'),
   ]],
 };
 function rastgele() {
@@ -130,5 +130,15 @@ $('#petAdi').oninput = e => { if (e.target.value.trim()) kaydet({ petAdi: e.targ
 $('#petAdi').onblur = e => { if (!e.target.value.trim()) e.target.value = A.petAdi; };
 $('#onizleme').onclick = () => kar.play([Object.keys(MOVES)[Math.floor(Math.random() * 11)]]);
 $('#calistir').onclick = async () => { await gonder(); await cagir(D.calisiyor ? 'durdur' : 'calistir'); };
-petpi.dinle(async o => { if (o.tip === 'durum') { const d = await petpi.cagir('ayar-getir'); D.durum = d.durum; D.calisiyor = d.calisiyor; yan(); } });
+$('#guncelle').onclick = async e => {
+  const b = e.currentTarget, eski = b.textContent; b.disabled = true; b.textContent = 'Denetleniyor…';
+  try {
+    await gonder(); const s = await cagir('guncelle');
+    if (s) { b.textContent = 'Kuruluyor, yeniden açılacak…'; return; }
+    bildir('Zaten en güncel sürümdesin.'); b.textContent = 'Güncelle';
+  } catch { b.textContent = eski; }
+  b.disabled = false;
+};
+cagir('guncelleme-denetle').then(s => { if (s && !$('#guncelle').disabled) { $('#guncelle').textContent = `Güncelle: ${s} çıktı`; $('#guncelle').classList.add('yeni'); } });
+petpi.dinle(async o => { if (o.tip === 'guncelleme') $('#guncelle').textContent = `İndiriliyor %${o.yuzde}`; if (o.tip === 'durum') { const d = await petpi.cagir('ayar-getir'); D.durum = d.durum; D.calisiyor = d.calisiyor; yan(); } });
 yukle().then(() => { $('#petAdi').value = A.petAdi; kar.setLook(A.gorunum); kar.speed = A.canlilik.animasyonHizi; (function d() { if (!document.hidden) kar.draw(performance.now()); setTimeout(d, kar.busy ? 33 : 80); })(); });

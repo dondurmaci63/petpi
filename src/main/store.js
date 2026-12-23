@@ -28,6 +28,7 @@ beceriler.json        Öğrendiği iş tarifleri
 hatirlaticilar.json   Kurduğun hatırlatıcılar
 notlar.md             Aldırdığın notlar
 sohbetler/            Aylık sohbet geçmişi
+yedekler/             Her güncellemeden önce alınan son 3 yedek
 veri-seti/            Kendi öğrenme veri seti: ornekler.jsonl (soru, cevap, kullandığı araçlar, puan)
 
 Bu klasörü silersen petin her şeyi unutur. Yedeklemek için klasörü kopyalaman yeterli.

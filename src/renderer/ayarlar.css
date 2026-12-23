@@ -13,6 +13,8 @@ p { margin: 0 0 12px; max-width: 64ch; } .soluk { color: var(--soluk); }
 progress { width: 100%; height: 8px; appearance: none; border: 0; display: block; margin-top: 5px; }
 progress::-webkit-progress-bar { background: var(--koyu); border-radius: 4px; } progress::-webkit-progress-value { background: var(--sari); border-radius: 4px; }
 .buyuk { width: 100%; font: 700 20px/1.2 'Baloo 2', sans-serif; padding: 11px; border: 0; background: var(--sari); color: var(--yazi); border-radius: 14px; }
+#guncelle { width: 100%; background: none; border-color: #ffffff80; color: #fff; }
+#guncelle.yeni { background: var(--sari); color: var(--yazi); font-weight: 700; }
 .buyuk:hover { background: #ffd672; } .buyuk.acik { background: var(--beyaz); }
 main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 #sekmeler { display: flex; gap: 2px; padding: 14px 26px 0; border-bottom: 1.5px solid var(--cizgi); flex: none; flex-wrap: wrap; }

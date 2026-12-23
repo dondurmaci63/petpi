@@ -51,3 +51,11 @@ test('uygulama adı eklerle de bulunur', () => {
   const l = ['Calculator', 'Google Chrome', 'Notepad', 'Spotify', 'Hesap Makinesi'].map(ad => ({ ad, id: ad }));
   assert.equal(matchApp("chrome'u", l).ad, 'Google Chrome'); assert.equal(matchApp('hesap makinesini', l).ad, 'Hesap Makinesi'); assert.equal(matchApp('spotifyı', l).ad, 'Spotify'); assert.equal(matchApp('zzz', l), null);
 });
+test('güncelleme öncesi yedek tam alınır, son 3 yedek kalır', () => {
+  const { yedekle, icinde } = require('../src/main/update');
+  const d = tmp(), s = new Store(d); s.updateSettings({ petAdi: 'Mavi' }); s.addExample('a', 'b', []); s.flush();
+  let y; for (let i = 0; i < 5; i++) { const t = Date.now(); while (Date.now() - t < 3); y = yedekle(d, '1.0.0'); }
+  assert.equal(new Store(y).ayarlar.petAdi, 'Mavi'); assert.equal(new Store(y).ornekler.length, 1);
+  assert(!fs.existsSync(path.join(y, 'yedekler'))); assert.equal(fs.readdirSync(path.join(d, 'yedekler')).length, 3); assert.equal(new Store(d).ayarlar.petAdi, 'Mavi');
+  assert(icinde(path.join(d, 'x'), d)); assert(icinde(d, d)); assert(!icinde(d, path.join(d, 'x'))); assert(!icinde(d + '2', d));
+});

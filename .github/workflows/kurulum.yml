@@ -3,14 +3,14 @@ on:
   push:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write # sürüm yayınlamak için
 concurrency:
   group: ${{ github.ref }}
   cancel-in-progress: true
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,6 +21,20 @@ jobs:
       - name: Kur, aç ve ekranını çek
         shell: powershell
         run: ./scripts/kurulumu-dene.ps1
+      - name: Eski sürümden yeniye güncelle, verileri karşılaştır
+        shell: pwsh
+        run: |
+          npx electron-builder --win --x64 --publish never "-c.extraMetadata.version=99.0.0" "-c.directories.output=dist-yeni"
+          if ($LASTEXITCODE) { exit 1 }
+          node scripts/guncellemeyi-dene.js 99.0.0
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: PetPi, path: "dist/PetPi-Kurulum-*.exe\ndist/ekran-*.png", if-no-files-found: warn }
+      - name: Sürüm yeniyse yayınla
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-pbaaso'
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          if gh release view "$v" >/dev/null 2>&1; then echo "$v zaten yayında"; exit 0; fi
+          gh release create "$v" dist/PetPi-Kurulum-*.exe dist/PetPi-Kurulum-*.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "PetPi $v" --notes "PetPi-Kurulum dosyasını indirip çalıştır. Kurulu uygulamada Ayarlar ekranındaki Güncelle düğmesi yeterli."

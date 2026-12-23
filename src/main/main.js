@@ -7,6 +7,7 @@ const { Life } = require('./life');
 const { Helper } = require('./helper');
 const { Tools } = require('./tools');
 const { Brain, explain } = require('./brain');
+const { Updater } = require('./update');
 const local = require('./local');
 const { normalize, resolve: resolveMove } = require('../shared/moves');
 
@@ -30,6 +31,7 @@ function getKey() {
 }
 const say = o => { if (pet && !pet.isDestroyed()) pet.webContents.send('olay', o); };
 const tellSettings = o => { if (settings && !settings.isDestroyed()) settings.webContents.send('olay', o); };
+const updater = new Updater({ app, store, dir: DIR, tell: tellSettings, before: () => stopAll() });
 
 // --- Pencereler ---
 const web = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required', spellcheck: false };
@@ -272,6 +274,8 @@ const SETTINGS = {
   'ses-dene': ses => brain.speak(`Merhaba, ben ${store.ayarlar.petAdi}. Sesim böyle, beğendin mi?`, ses),
   calistir: () => { startPet(); settings?.close(); },
   durdur: () => { stopPet(); },
+  'guncelleme-denetle': () => updater.denetle().catch(e => { console.error('güncelleme:', e.message); return null; }),
+  guncelle: () => updater.guncelle(),
 };
 const PET = {
   'pet-hazir': () => {
@@ -320,7 +324,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(perm === 'media' && wc === pet?.webContents && !(d.mediaTypes || []).includes('video')));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === 'media' && !!pet && wc === pet.webContents);
   screen.on('display-metrics-changed', () => { if (pet && !drag) { const b = pet.getBounds(); placePet(b.x, b.y); } });
-  if (process.argv.includes('--arka-planda') && store.ayarlar.karsilandi) startPet(); else openSettings();
+  if (process.argv.some(a => a === '--arka-planda' || a === '--updated') && store.ayarlar.karsilandi) startPet(); else openSettings();
   if (ILK && process.env.PETPI_VERI === undefined) shell.openPath(DIR);
   life.tick(); setInterval(heartbeat, 15000);
 });

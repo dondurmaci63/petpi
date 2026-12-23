@@ -1,6 +1,6 @@
 {
   "name": "petpi",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Ekranında yaşayan, konuşan ve öğrenen masaüstü asistanı",
   "author": "PetPi",
@@ -38,7 +38,7 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowToChangeInstallationDirectory": false,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
       "shortcutName": "PetPi",
@@ -47,10 +47,18 @@
         "tr_TR"
       ],
       "language": "1055"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "dondurmaci63",
+      "repo": "petpi"
     }
   },
   "devDependencies": {
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }
