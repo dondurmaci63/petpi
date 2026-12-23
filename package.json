@@ -59,6 +59,7 @@
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "vosk-browser": "0.0.8"
   }
 }

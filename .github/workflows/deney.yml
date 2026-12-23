@@ -1,0 +1,21 @@
+name: Deney
+on: { push: { paths: ["deney/**"] } }
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: npm ci && sudo apt-get update -q && sudo apt-get install -yq xvfb ffmpeg >/dev/null
+      - run: |
+          curl -fsSLo m.zip https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip
+          sha256sum m.zip; ls -la m.zip; unzip -q m.zip; find vosk-model-small-tr-0.3 -type f | xargs ls -la; cat vosk-model-small-tr-0.3/README* || true
+          wc -l vosk-model-small-tr-0.3/graph/words.txt || true
+          grep -E "^(pati|boncuk|mia|zeytin|zuzu|naruto|ejder|youtube) " vosk-model-small-tr-0.3/graph/words.txt || true
+          tar czf deney/model.tar.gz vosk-model-small-tr-0.3; ls -la deney/model.tar.gz
+      - run: cd deney && bash uret.sh && ls w | head -50
+      - run: xvfb-run -a npx electron --no-sandbox deney/main.js 2>&1 | grep -v -E "dbus|GPU|gpu" 
