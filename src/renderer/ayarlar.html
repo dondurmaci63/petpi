@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>PetPi</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; font-src 'self' file:; img-src data:; media-src blob: data:">
+<link rel="stylesheet" href="ortak.css"><link rel="stylesheet" href="ayarlar.css"></head>
+<body>
+<aside id="sahne">
+  <canvas id="onizleme" width="480" height="500"></canvas>
+  <label class="isim">Adı<input id="petAdi" maxlength="24" spellcheck="false"></label>
+  <div id="gelisim"><div><b id="evre"></b> <span id="xp"></span></div><progress id="xpbar" max="1"></progress></div>
+  <button id="calistir" class="buyuk"></button>
+</aside>
+<main>
+  <nav id="sekmeler" role="tablist"></nav>
+  <div id="icerik"></div>
+</main>
+<div id="bildirim" role="status" hidden></div>
+<script src="../shared/moves.js"></script><script src="../shared/looks.js"></script><script src="character.js"></script><script src="ses.js"></script><script src="ayarlar.js"></script>
+</body></html>

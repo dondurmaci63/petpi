@@ -1,0 +1,56 @@
+{
+  "name": "petpi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ekranında yaşayan, konuşan ve öğrenen masaüstü asistanı",
+  "author": "PetPi",
+  "license": "UNLICENSED",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "logo": "electron scripts/karakterleri-ciz.js",
+    "kur": "electron-builder --win --x64 --publish never"
+  },
+  "build": {
+    "appId": "com.petpi.app",
+    "productName": "PetPi",
+    "electronLanguages": [
+      "tr",
+      "en-US"
+    ],
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "!src/yardimci"
+    ],
+    "extraResources": [
+      {
+        "from": "src/yardimci",
+        "to": "yardimci"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png",
+      "artifactName": "PetPi-Kurulum-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "PetPi",
+      "runAfterFinish": true,
+      "installerLanguages": [
+        "tr_TR"
+      ],
+      "language": "1055"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

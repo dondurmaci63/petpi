@@ -1,0 +1,134 @@
+/* global petpi, Character, PetMoves, PetLooks, Konusma, sesListesi */
+const $ = s => document.querySelector(s);
+const { PARTS, COLORS, SPECIES, preset } = PetLooks, { MOVES } = PetMoves;
+let D, A, sekme = 'karakter', taslak = { ad: '', adimlar: [], eski: null };
+const kar = new Character($('#onizleme')); kar.stage = 4;
+
+// h('button.ana', {onclick}, 'Metin', ...) -> öğe
+function h(tag, props, ...ic) {
+  const [ad, ...sinif] = tag.split('.'), e = document.createElement(ad);
+  if (sinif.length) e.className = sinif.join(' ');
+  for (const k in props) k.startsWith('aria') || k === 'role' ? e.setAttribute(k, props[k]) : (e[k] = props[k]);
+  e.append(...ic.flat().filter(x => x !== null && x !== undefined && x !== false)); return e;
+}
+let bt;
+function bildir(m, hata) { const b = $('#bildirim'); b.textContent = m; b.className = hata ? 'hata' : ''; b.hidden = false; clearTimeout(bt); bt = setTimeout(() => { b.hidden = true; }, hata ? 7000 : 2500); }
+const cagir = (ad, v) => petpi.cagir(ad, v).catch(e => { bildir(e.message, true); throw e; });
+let kt, bekleyen = {};
+function kaydet(p) { Object.assign(A, p); Object.assign(bekleyen, p); clearTimeout(kt); kt = setTimeout(gonder, 150); }
+function gonder() { clearTimeout(kt); const p = bekleyen; bekleyen = {}; return Object.keys(p).length ? cagir('ayar-kaydet', JSON.parse(JSON.stringify(p))) : Promise.resolve(); }
+const alt = (grup, p) => kaydet({ [grup]: { ...A[grup], ...p } });
+function gorunum(p, yenile) { alt('gorunum', p); kar.setLook(A.gorunum); if (yenile) ciz(); }
+
+// --- Ortak parçalar ---
+const secenek = (sec, deger, fn) => h('div.secenek', {}, Object.entries(sec).map(([k, ad]) => h('button' + (k === String(deger) ? '.secili' : ''), { type: 'button', ariaPressed: String(k === String(deger)), onclick: () => { fn(k); ciz(); } }, ad)));
+const satir = (ad, ic, not) => h('div.satir', {}, h('span', {}, ad, not && h('small', {}, not)), ic);
+const kutu = (ad, not, deger, fn) => h('label.onay', {}, h('input', { type: 'checkbox', checked: deger, onchange: e => fn(e.target.checked) }), h('span', {}, ad, not && h('small', {}, not)));
+const kaydirma = (ad, d, min, max, step, fn) => satir(ad, h('input', { type: 'range', min, max, step, value: d, ariaLabel: ad, oninput: e => fn(Number(e.target.value)) }));
+
+const SEKME = {
+  karakter: ['Karakter', () => {
+    const g = A.gorunum, gruplar = [...new Set(Object.values(SPECIES).map(s => s.grup))];
+    return [
+      h('h2', {}, 'Karakterini seç'), h('p.soluk', {}, 'Bir türle başla, sonra her parçasını ve rengini istediğin gibi değiştir.'),
+      gruplar.map(gr => [h('p.grup', {}, gr), h('div.turler', {}, Object.entries(SPECIES).filter(([, s]) => s.grup === gr).map(([id, s]) => {
+        const k = h('canvas', { width: 168, height: 176 }), c = new Character(k); c.stage = 4; c.nextBlink = 1e12; c.setLook(preset(id)); c.draw(1);
+        return h('button' + (g.tur === id && !g.resim ? '.secili' : ''), { type: 'button', onclick: async () => { if (A.gorunum.resim) A.gorunum = await cagir('resim-kaldir'); gorunum(preset(id), true); kar.play(['sevin']); } }, k, s.ad);
+      }))]).flat(),
+      h('h2', {}, 'Parçalar'), Object.entries(PARTS).map(([k, p]) => satir(p.ad, secenek(p.sec, g[k], v => gorunum({ [k]: v })))),
+      h('h2', {}, 'Renkler'), h('div.renkler', {}, Object.entries(COLORS).map(([k, ad]) => h('label', {}, h('input', { type: 'color', value: g[k], oninput: e => gorunum({ [k]: e.target.value }) }), ad))),
+      h('div.yan', { style: 'margin-top:14px' }, h('button', { type: 'button', onclick: rastgele }, 'Bana sürpriz yap')),
+      h('h2', {}, 'Boyut ve kendi resmin'), kaydirma('Boyut', g.boyut, .6, 1.6, .05, v => gorunum({ boyut: v })),
+      satir('Kendi resmin', h('div.yan', {}, h('button', { type: 'button', onclick: async () => { await gonder(); const r = await cagir('resim-sec'); if (r) { A.gorunum = r; kar.setLook(r); ciz(); } } }, 'Resim seç'), g.resim && h('button', { type: 'button', onclick: async () => { A.gorunum = await cagir('resim-kaldir'); kar.setLook(A.gorunum); ciz(); } }, 'Resmi kaldır')), 'Arka planı saydam PNG en iyi sonucu verir'),
+    ];
+  }],
+  kisilik: ['Kişilik ve ses', () => {
+    const s = A.ses, sesler = h('select', { onchange: e => alt('ses', { windowsSesi: e.target.value }) }, h('option', {}, 'Yükleniyor…')), not = h('small.soluk', {});
+    sesListesi().then(v => { const tr = v.filter(x => /^tr/i.test(x.lang)); sesler.replaceChildren(...tr.map(x => h('option', { value: x.name, selected: x.name === s.windowsSesi }, x.name))); if (!tr.length) { sesler.replaceChildren(h('option', {}, 'Türkçe ses yüklü değil')); not.replaceChildren('Windows ayarlarından Türkçe konuşma paketini ekle ya da Gemini sesini kullan. ', h('button', { type: 'button', onclick: () => cagir('windows-sesleri') }, 'Ses ayarlarını aç')); } });
+    const G = ['Puck', 'Kore', 'Leda', 'Zephyr', 'Aoede', 'Charon', 'Fenrir', 'Orus'];
+    return [
+      h('h2', {}, 'Tanışalım'), satir('Sana nasıl seslensin?', h('input', { type: 'text', maxLength: 40, value: A.kullaniciAdi, placeholder: 'Adın ya da lakabın', oninput: e => kaydet({ kullaniciAdi: e.target.value }) })),
+      satir('Kişiliği', secenek({ neseli: 'Neşeli', sakin: 'Sakin', bilge: 'Bilge', haylaz: 'Haylaz', ciddi: 'Ciddi', tsundere: 'Tsundere' }, A.kisilik, v => kaydet({ kisilik: v }))),
+      h('h2', {}, 'Sesi'), kutu('Cevaplarını sesli söylesin', '', s.konussun, v => alt('ses', { konussun: v })),
+      kutu('Kesintisiz sohbet', 'Sesli konuştuğunda cevabını verir, sonra seni yeniden dinler. Susarsan mikrofon kapanır.', s.surekliSohbet, v => alt('ses', { surekliSohbet: v })),
+      satir('Ses kaynağı', secenek({ windows: 'Windows sesi', gemini: 'Gemini sesi' }, s.motor, v => alt('ses', { motor: v })), s.motor === 'gemini' ? 'Daha doğal, günlük ücretsiz sınırı var' : 'Sınırsız, internetsiz çalışır'),
+      s.motor === 'gemini' ? satir('Ses', secenek(Object.fromEntries(G.map(x => [x, x])), s.geminiSesi, v => alt('ses', { geminiSesi: v })))
+        : [satir('Ses', h('div', {}, sesler, not)), kaydirma('Konuşma hızı', s.hiz, .7, 1.5, .05, v => alt('ses', { hiz: v })), kaydirma('İncelik', s.ton, .5, 2, .05, v => alt('ses', { ton: v }))],
+      h('button', { type: 'button', onclick: async e => { const b = e.target; b.disabled = true; try { await gonder(); const v = await sesListesi(); if (A.ses.motor === 'windows' && !v.some(x => /^tr/i.test(x.lang)) && !A.anahtarVar) return bildir('Bu bilgisayarda Türkçe Windows sesi yok. Ses paketini ekle ya da Gemini anahtarı gir.', true); await Konusma.soyle(`Merhaba, ben ${A.petAdi}. Sesim böyle, beğendin mi?`, A.ses, () => cagir('ses-dene', A.ses.geminiSesi), () => { kar.state.konusuyor = true; }); } finally { kar.state.konusuyor = false; b.disabled = false; } } }, 'Sesi dene'),
+    ];
+  }],
+  animasyon: ['Animasyonlar', () => {
+    const c = A.canlilik, adim = h('div.adimlar', {}, taslak.adimlar.length ? taslak.adimlar.map((id, i) => h('button', { type: 'button', title: 'Çıkar', onclick: () => { taslak.adimlar.splice(i, 1); ciz(); } }, `${i + 1}. ${MOVES[id].ad} ×`)) : h('span.soluk', {}, 'Aşağıdan sırayla hareket ekle'));
+    const ad = h('input', { type: 'text', maxLength: 40, value: taslak.ad, placeholder: 'Örneğin: Zafer dansı', oninput: e => { taslak.ad = e.target.value; } });
+    return [
+      h('h2', {}, 'Animasyonların'), h('p.soluk', {}, 'Adını söylediğinde ya da yazdığında oynatır. Bazen de canı isteyince kendi yapar.'),
+      h('ul', {}, A.animasyonlar.map((a, i) => h('li', {}, h('span', {}, h('b', {}, a.ad), h('small', {}, a.adimlar.map(x => MOVES[x]?.ad).join(', '))), h('div.yan', {}, h('button', { type: 'button', onclick: () => kar.play(a.adimlar) }, 'Oynat'), h('button', { type: 'button', onclick: () => { taslak = { ad: a.ad, adimlar: [...a.adimlar], eski: i }; ciz(); } }, 'Düzenle'), h('button', { type: 'button', onclick: () => { taslak = { ad: '', adimlar: [], eski: null }; kaydet({ animasyonlar: A.animasyonlar.filter((_, k) => k !== i) }); ciz(); } }, 'Sil'))))),
+      h('h2', {}, taslak.eski === null ? 'Yeni animasyon yap' : 'Animasyonu düzenle'), ad, adim,
+      h('div.secenek', {}, Object.entries(MOVES).map(([id, m]) => h('button', { type: 'button', onclick: () => { if (taslak.adimlar.length < 12) taslak.adimlar.push(id); kar.play([id]); ciz(); } }, '+ ' + m.ad))),
+      h('div.yan', { style: 'margin-top:14px' }, h('button', { type: 'button', disabled: !taslak.adimlar.length, onclick: () => kar.play(taslak.adimlar) }, 'Önizle'), h('button.ana', { type: 'button', onclick: () => {
+        const isim = taslak.ad.trim(), ayni = A.animasyonlar.findIndex(x => PetMoves.normalize(x.ad) === PetMoves.normalize(isim));
+        if (!PetMoves.normalize(isim)) return bildir('Animasyona bir ad ver.', true); if (!taslak.adimlar.length) return bildir('En az bir hareket ekle.', true); if (ayni >= 0 && ayni !== taslak.eski) return bildir('Bu adda bir animasyon zaten var.', true);
+        const l = [...A.animasyonlar], y = { ad: isim, adimlar: taslak.adimlar }; taslak.eski === null ? l.push(y) : (l[taslak.eski] = y); kaydet({ animasyonlar: l }); taslak = { ad: '', adimlar: [], eski: null }; kar.play(y.adimlar); bildir(`“${isim}” kaydedildi`); ciz();
+      } }, 'Kaydet'), taslak.eski !== null && h('button', { type: 'button', onclick: () => { taslak = { ad: '', adimlar: [], eski: null }; ciz(); } }, 'Vazgeç')),
+      h('h2', {}, 'Kendi istekleri'), satir('Ne sıklıkta?', secenek({ kapali: 'Hiç', az: 'Az', normal: 'Normal', cok: 'Çok' }, c.istekler, v => alt('canlilik', { istekler: v })), 'Acıkır, uykusu gelir, ilgi ister, sana sorular sorar'),
+      kutu('İsteklerini sesli söylesin', 'Kapalıysa yalnızca konuşma balonu çıkar.', c.istekleriSeslendir, v => alt('canlilik', { istekleriSeslendir: v })),
+      kutu('Ekranda gezinsin', '', c.gezinsin, v => alt('canlilik', { gezinsin: v })), kaydirma('Hareket hızı', c.animasyonHizi, .5, 2, .1, v => { alt('canlilik', { animasyonHizi: v }); kar.speed = v; }),
+    ];
+  }],
+  zeka: ['Zekâ', () => {
+    const k = h('input', { type: 'password', placeholder: A.anahtarVar ? 'Kayıtlı. Değiştirmek için yenisini yapıştır' : 'Anahtarı buraya yapıştır', autocomplete: 'off' });
+    return [
+      h('h2', {}, A.anahtarVar ? 'Zekâsı açık' : 'Zekâsını aç'),
+      h('p', {}, 'Sohbet, sesini anlama, araştırma ve bilgisayarı kullanma Google Gemini ile çalışır. Ağır iş internette yapıldığı için bilgisayarın yorulmaz. Ücretsiz anahtar yeterlidir.'),
+      h('ol', {}, h('li', { style: 'display:list-item;list-style:decimal;border:0;padding:3px 0' }, 'Anahtar sayfasını aç ve Google hesabınla gir.'), h('li', { style: 'display:list-item;list-style:decimal;border:0;padding:3px 0' }, '“Create API key” düğmesine bas, çıkan anahtarı kopyala.'), h('li', { style: 'display:list-item;list-style:decimal;border:0;padding:3px 0' }, 'Buraya yapıştır ve kaydet.')),
+      h('div.yan', {}, h('button', { type: 'button', onclick: () => cagir('anahtar-al') }, 'Anahtar sayfasını aç'), k, h('button.ana', { type: 'button', onclick: async e => { const b = e.target; if (!k.value.trim()) return bildir('Önce anahtarı yapıştır.', true); b.disabled = true; b.textContent = 'Deneniyor…'; try { await cagir('anahtar-kaydet', k.value); A.anahtarVar = true; bildir('Zekâsı açıldı!'); kar.play(['sevin']); ciz(); } finally { b.disabled = false; b.textContent = 'Kaydet'; } } }, 'Kaydet'), A.anahtarVar && h('button', { type: 'button', onclick: async () => { await cagir('anahtar-kaydet', ''); A.anahtarVar = false; ciz(); } }, 'Anahtarı sil')),
+      h('div.uyari', {}, h('b', {}, 'Bilmen gereken: '), 'yazdıkların, ses kayıtların ve bir iş için ekrana baktığında ekran görüntün Google’a gönderilir. Ücretsiz kullanımda Google bunları ürünlerini geliştirmek için kullanabilir. Şifre gibi gizli bilgileri paylaşma ve ekranda açık bırakma.'),
+      h('p.soluk', {}, 'Anahtar olmadan da animasyon, saat, not, hatırlatıcı, uygulama ve site açma komutlarını yazarak kullanabilirsin.'),
+    ];
+  }],
+  hafiza: ['Hafıza', () => {
+    const y = h('input', { type: 'text', maxLength: 300, placeholder: 'Örneğin: Kahveyi sütsüz severim' });
+    const guncelle = d => { D = d; ciz(); };
+    return [
+      h('h2', {}, 'Senin hakkında bildikleri'), h('p.soluk', {}, 'Sohbet ettikçe kendi öğrenir. Yanlış olanı silebilir, istediğini ekleyebilirsin.'),
+      h('form.yan', { onsubmit: async e => { e.preventDefault(); if (y.value.trim()) guncelle(await cagir('bilgi-ekle', y.value)); } }, y, h('button', {}, 'Ekle')),
+      D.bilgiler.length ? h('ul', {}, [...D.bilgiler].reverse().map(b => h('li', {}, h('span', {}, b.metin), h('button', { type: 'button', onclick: async () => guncelle(await cagir('bilgi-sil', b.id)) }, 'Unut')))) : h('p.soluk', { style: 'margin-top:12px' }, 'Henüz bir şey bilmiyor. Sohbet edince burası dolacak.'),
+      h('h2', {}, 'Öğrendiği beceriler'), D.beceriler.length ? h('ul', {}, D.beceriler.map(b => h('li', {}, h('span', {}, h('b', {}, b.ad), h('small', {}, b.adimlar)), h('button', { type: 'button', onclick: async () => guncelle(await cagir('beceri-sil', b.ad)) }, 'Unut')))) : h('p.soluk', {}, 'Bir işi başarınca tarifini buraya yazar ve sonra daha hızlı yapar.'),
+      h('h2', {}, 'Veri klasörü'), h('p', {}, 'Her şey bilgisayarında, bu klasörde durur: ', h('code', {}, D.klasor)), h('p.soluk', {}, `Kendi veri setinde ${D.ornekSayisi} konuşma örneği var. Cevaplarına “İyi” ya da “Olmadı” dedikçe buna göre öğrenir.`), h('button', { type: 'button', onclick: () => cagir('klasor-ac') }, 'Klasörü aç'),
+    ];
+  }],
+  izin: ['İzinler', () => [
+    h('h2', {}, 'Bilgisayarını ne kadar kullanabilsin?'),
+    [['dikkatli', 'Dikkatli', 'Fareyi ve klavyeyi kullanmadan önce her iş için bir kez sorar.'], ['normal', 'Normal', 'Ayar değiştirme, uygulama açma ve tıklamayı kendisi yapar. Komut çalıştırma ve dosya değiştirmede sorar.'], ['serbest', 'Serbest', 'Basit komutları ve yeni dosyaları da sormadan yapar.']].map(([id, ad, not]) => h('label.onay', {}, h('input', { type: 'radio', name: 'izin', checked: A.izin === id, onchange: () => kaydet({ izin: id }) }), h('span', {}, h('b', {}, ad), h('small', {}, not)))),
+    h('div.uyari', {}, 'Hangi seviyeyi seçersen seç silme, ödeme, mesaj gönderme ve riskli komutlardan önce sana sorması istenir. Yapay zekâ yine de hata yapabilir, önemli işlerde ekrana göz at. ', h('b', {}, 'Ctrl+Alt+S'), ' her şeyi anında durdurur.'),
+    h('h2', {}, 'Uygulama'), kutu('Bilgisayar açılınca ekrana gelsin', '', A.bilgisayarlaAcil, v => kaydet({ bilgisayarlaAcil: v })),
+    kutu('Düşük sistem modu', 'Daha az kare çizer ve ekran kartını kullanmaz. Değişiklik uygulamayı kapatıp açınca tamamlanır.', A.dusukSistem, v => kaydet({ dusukSistem: v })),
+    h('h2', {}, 'Kısayollar'), h('ul', {}, [['Ctrl+Alt+Boşluk', 'Sesli konuşmaya başla'], ['Ctrl+Alt+S', 'Yaptığı işi ve konuşmayı durdur'], ['Tıkla', 'Sev'], ['Çift tıkla', 'Konuş'], ['Basılı tut', 'Taşı'], ['Sağ tıkla', 'Menü']].map(([a, b]) => h('li', {}, h('b', {}, a), h('span', {}, b)))),
+    h('p.soluk', {}, 'PetPi ' + D.surum),
+  ]],
+};
+function rastgele() {
+  const r = o => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; }, g = preset(r(SPECIES)), renk = () => '#' + [0, 0, 0].map(() => (70 + Math.floor(Math.random() * 180)).toString(16)).join('');
+  for (const k of ['aksesuar', 'aura', 'kanat', 'kuyruk']) if (Math.random() < .6) g[k] = r(PARTS[k].sec);
+  for (const k of ['sacRenk', 'kiyafetRenk', 'vurgu', 'goz']) g[k] = renk(); if (g.vucut !== 'insan') g.govde = renk();
+  gorunum(g, true); kar.play(['don']);
+}
+let onceki;
+function ciz() {
+  const ic = $('#icerik'), y = onceki === sekme ? ic.scrollTop : 0; onceki = sekme;
+  $('#sekmeler').replaceChildren(...Object.entries(SEKME).map(([k, [ad]]) => h('button', { type: 'button', role: 'tab', ariaSelected: String(k === sekme), 'aria-selected': String(k === sekme), onclick: () => { sekme = k; k === 'hafiza' ? yukle() : ciz(); } }, ad)));
+  ic.replaceChildren(...SEKME[sekme][1]().flat(3).filter(Boolean)); ic.scrollTop = y;
+  yan();
+}
+function yan() {
+  const d = D.durum; $('#evre').textContent = d.evre; $('#xp').textContent = d.sonraki ? `${d.xp} / ${d.sonraki} deneyim` : `${d.xp} deneyim`;
+  $('#xpbar').value = d.sonraki ? (d.xp - d.oncekiEsik) / (d.sonraki - d.oncekiEsik) : 1;
+  $('#calistir').textContent = D.calisiyor ? 'Durdur' : 'Çalıştır'; $('#calistir').classList.toggle('acik', D.calisiyor);
+}
+async function yukle() { await gonder(); D = await cagir('ayar-getir'); A = D.ayarlar; ciz(); }
+$('#petAdi').oninput = e => { if (e.target.value.trim()) kaydet({ petAdi: e.target.value }); };
+$('#petAdi').onblur = e => { if (!e.target.value.trim()) e.target.value = A.petAdi; };
+$('#onizleme').onclick = () => kar.play([Object.keys(MOVES)[Math.floor(Math.random() * 11)]]);
+$('#calistir').onclick = async () => { await gonder(); await cagir(D.calisiyor ? 'durdur' : 'calistir'); };
+petpi.dinle(async o => { if (o.tip === 'durum') { const d = await petpi.cagir('ayar-getir'); D.durum = d.durum; D.calisiyor = d.calisiyor; yan(); } });
+yukle().then(() => { $('#petAdi').value = A.petAdi; kar.setLook(A.gorunum); kar.speed = A.canlilik.animasyonHizi; (function d() { if (!document.hidden) kar.draw(performance.now()); setTimeout(d, kar.busy ? 33 : 80); })(); });
