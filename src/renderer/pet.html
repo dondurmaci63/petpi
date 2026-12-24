@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><title>PetPi karakteri</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; font-src 'self' file:; img-src data:; media-src blob: data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-eval' blob:; worker-src blob:; connect-src petpi: data:; style-src 'self' file:; font-src 'self' file:; img-src data:; media-src blob: data:">
 <link rel="stylesheet" href="ortak.css"><link rel="stylesheet" href="pet.css"></head>
 <body>
 <div id="alan">
@@ -10,7 +10,7 @@
     <div id="puan" hidden><button id="iyi" title="İyi cevap">İyi</button><button id="kotu" title="Kötü cevap">Olmadı</button></div>
   </section>
   <form id="giris" class="ui" hidden><input id="metin" placeholder="Bana yaz…" maxlength="4000" autocomplete="off" aria-label="Mesaj"><button class="ana" aria-label="Gönder">Gönder</button></form>
-  <canvas id="tuval"></canvas>
+  <canvas id="tuval"></canvas><i id="kulak" title="Adını söylemeni bekliyor"></i>
   <nav id="cubuk" class="ui">
     <button id="mik" title="Konuş (Ctrl+Alt+Boşluk)" aria-label="Konuş"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button id="yazac" title="Yaz" aria-label="Yaz"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
@@ -18,5 +18,5 @@
     <button id="menu" title="Menü" aria-label="Menü"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
   </nav>
 </div>
-<script src="../shared/moves.js"></script><script src="character.js"></script><script src="ses.js"></script><script src="pet.js"></script>
+<script src="../shared/moves.js"></script><script src="character.js"></script><script src="../shared/ad.js"></script><script src="ses.js"></script><script src="kulak.js"></script><script src="pet.js"></script>
 </body></html>

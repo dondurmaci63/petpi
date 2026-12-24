@@ -10,6 +10,9 @@ Windows ekranında yaşayan, sesli konuşan, seni tanıyan ve bilgisayarda iş y
 
 Ctrl+Alt+Boşluk konuşmayı başlatır, Ctrl+Alt+S yaptığı her şeyi durdurur.
 
+## Seslenince cevap
+Pet bilgisayarın ve kulaklığın mikrofonunu sürekli dinler. "Pati, saat kaç?" gibi bir cümleye cevap verir, yalnızca adını söylersen "Efendim?" deyip seni bekler. Konuşma, [Vosk](https://alphacephei.com/vosk/) küçük Türkçe modeliyle bu bilgisayarda yazıya dökülür ve kaydedilmez. Google'a yalnızca pete seslenilen cümleler ve adı duyar gibi olduğu cümleler gider. Adını duymakta zorlanırsa sağ tık menüsündeki **Adını sesinden öğret** ile üç kez seslen. Dinleme aynı menüden ya da **Kişilik ve ses** sekmesinden kapatılır.
+
 ## Veriler
 Ayarlar, hafıza, sohbetler ve petin veri seti `C:\Users\<adın>\PetPi` klasöründe durur. Sohbet, ses kaydı ve iş yaparken alınan ekran görüntüleri cevap üretmek için Google Gemini'ye gönderilir. Ücretsiz kullanımda Google bunları ürünlerini geliştirmek için kullanabilir.
 
@@ -17,4 +20,4 @@ Ayarlar, hafıza, sohbetler ve petin veri seti `C:\Users\<adın>\PetPi` klasör�
 Ayarlar ekranındaki **Güncelle** düğmesi yeni sürümü indirir, kurar ve uygulamayı yeniden açar. Veri klasörü kurulumun dışındadır ve güncelleme ona dokunmaz. Her güncellemeden önce `yedekler` klasörüne kopyası alınır, son 3 yedek saklanır.
 
 ## Geliştirme
-`npm ci`, `npm start`, `npm test`. Kurulum dosyası: `npm run kur`. GitHub Actions her gönderimde Windows'ta dener ve kurulum dosyasını üretir. Yeni sürüm yayınlamak için `package.json` içindeki sürümü artırıp gönder: testler ve gerçek güncelleme denemesi geçerse sürüm GitHub'da yayınlanır. Güncellemenin çalışması için depo herkese açık kalmalı.
+`npm ci`, `npm start`, `npm test`. Seslenmeyi denemek için dinleme modeli `dinleme/model.tar.gz` olarak gerekir, nasıl indirildiği `.github/workflows/kurulum.yml` içindedir. Kurulum dosyası: `npm run kur`. GitHub Actions her gönderimde Windows'ta dener ve kurulum dosyasını üretir. Yeni sürüm yayınlamak için `package.json` içindeki sürümü artırıp gönder: testler ve gerçek güncelleme denemesi geçerse sürüm GitHub'da yayınlanır. Güncellemenin çalışması için depo herkese açık kalmalı.

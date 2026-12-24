@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, shell, safeStorage, globalShortcut, dialog, nativeImage, session, powerMonitor } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, shell, safeStorage, globalShortcut, dialog, nativeImage, session, powerMonitor, protocol } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -10,9 +10,13 @@ const { Brain, explain } = require('./brain');
 const { Updater } = require('./update');
 const local = require('./local');
 const { normalize, resolve: resolveMove } = require('../shared/moves');
+const PetAd = require('../shared/ad');
 
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.setAppUserModelId('com.petpi.app');
+// Ses tanıma modeli arka plan işçisine bu adresten verilir (file:// oradan okunamıyor)
+protocol.registerSchemesAsPrivileged([{ scheme: 'petpi', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
+const MODEL = app.isPackaged ? path.join(process.resourcesPath, 'dinleme', 'model.tar.gz') : path.join(__dirname, '..', '..', 'dinleme', 'model.tar.gz');
 
 const DIR = (!app.isPackaged && process.env.PETPI_VERI) || path.join(os.homedir(), 'PetPi');
 const ILK = !fs.existsSync(DIR);
@@ -22,7 +26,7 @@ if (store.ayarlar.dusukSistem) app.disableHardwareAcceleration();
 const life = new Life(store);
 const helper = new Helper(app.isPackaged ? path.join(process.resourcesPath, 'yardimci', 'yardimci.ps1') : path.join(__dirname, '..', 'yardimci', 'yardimci.ps1'));
 const icon = () => nativeImage.createFromPath(path.join(__dirname, '..', '..', 'build', 'icon.png'));
-let settings = null, pet = null, tray = null, sleeping = false, busy = null, lastTalk = Date.now(), lastPet = 0, asking = null, forcePass = false, ignoring = false, drag = null, walk = null, nextIdle = Date.now() + 40e3, visible = true;
+let settings = null, pet = null, tray = null, sleeping = false, busy = null, lastTalk = Date.now(), lastPet = 0, asking = null, forcePass = false, ignoring = false, drag = null, walk = null, nextIdle = Date.now() + 40e3, visible = true, mikler = [];
 
 function getKey() {
   const v = store.ayarlar.anahtarSifreli;
@@ -84,6 +88,8 @@ function petMenu() {
   return Menu.buildFromTemplate([
     { label: `${a.petAdi} ile konuş`, accelerator: 'Ctrl+Alt+Space', registerAccelerator: false, click: () => { showPet(true); say({ tip: 'dinle' }); } },
     { label: 'Yazarak sohbet et', click: () => { showPet(true); say({ tip: 'yaz' }); } },
+    { label: 'Adını söyleyince cevap versin', type: 'checkbox', checked: a.ses.adiyla, click: () => { store.updateSettings({ ses: { ...a.ses, adiyla: !a.ses.adiyla } }); say({ tip: 'ayar', ...petState() }); tellSettings({ tip: 'durum' }); menu(); } },
+    { label: 'Adını sesinden öğret', enabled: a.ses.adiyla, click: ogret },
     { type: 'separator' },
     { label: 'Yemek ver', click: feed }, { label: sleeping ? 'Uyandır' : 'Uyut', click: () => setSleep(!sleeping) },
     { label: 'Animasyonlar', submenu: [...a.animasyonlar.map(x => ({ label: x.ad, click: () => animate(x.adimlar) })), { type: 'separator' }, ...Object.entries(require('../shared/moves').MOVES).map(([id, m]) => ({ label: m.ad, click: () => animate([id]) }))] },
@@ -95,6 +101,8 @@ function petMenu() {
   ]);
 }
 function menu() { if (!tray) return; tray.setToolTip(`${store.ayarlar.petAdi} · PetPi`); tray.setContextMenu(petMenu()); }
+
+function ogret() { setSleep(false); showPet(true); say({ tip: 'ogren' }); }
 
 // --- Karakter davranışları ---
 function animate(steps) { say({ tip: 'hareket', adimlar: steps }); }
@@ -231,14 +239,14 @@ function look() {
   const g = store.ayarlar.gorunum, f = g.resim && path.join(DIR, path.basename(g.resim));
   return { ...g, resim: f && fs.existsSync(f) ? 'data:image/png;base64,' + fs.readFileSync(f).toString('base64') : '' };
 }
-const publicSettings = () => { const { anahtarSifreli, ...a } = store.ayarlar; return { ...a, gorunum: look(), anahtarVar: !!getKey() }; };
+const publicSettings = () => { const { anahtarSifreli, ...a } = store.ayarlar; return { ...a, gorunum: look(), anahtarVar: !!getKey(), mikler }; };
 const petState = () => ({ ayarlar: publicSettings(), evre: life.stage });
 const snapshot = () => ({ ayarlar: publicSettings(), durum: life.status(), bilgiler: store.profil.bilgiler, beceriler: store.beceriler, hatirlaticilar: store.hatirlaticilar, ornekSayisi: store.ornekler.length, calisiyor: !!pet, klasor: DIR, surum: app.getVersion() });
 
 const SETTINGS = {
   'ayar-getir': snapshot,
   'ayar-kaydet': p => {
-    delete p.anahtarSifreli; delete p.anahtarVar;
+    delete p.anahtarSifreli; delete p.anahtarVar; delete p.mikler; delete p.seslenme;
     if (p.gorunum) p.gorunum = { ...p.gorunum, resim: store.ayarlar.gorunum.resim, boyut: Math.max(.6, Math.min(1.6, Number(p.gorunum.boyut) || 1)) };
     if (p.petAdi !== undefined) p.petAdi = String(p.petAdi).trim().slice(0, 24) || store.ayarlar.petAdi;
     if (p.animasyonlar) p.animasyonlar = p.animasyonlar.slice(0, 40).map(a => ({ ad: String(a.ad).slice(0, 40), adimlar: a.adimlar.slice(0, 12) }));
@@ -272,6 +280,7 @@ const SETTINGS = {
   'anahtar-al': () => shell.openExternal('https://aistudio.google.com/apikey'),
   'windows-sesleri': () => shell.openExternal('ms-settings:speech'),
   'ses-dene': ses => brain.speak(`Merhaba, ben ${store.ayarlar.petAdi}. Sesim böyle, beğendin mi?`, ses),
+  'ad-ogret': () => { const yeni = !pet; startPet(); setTimeout(ogret, yeni ? 6000 : 0); },
   calistir: () => { startPet(); settings?.close(); },
   durdur: () => { stopPet(); },
   'guncelleme-denetle': () => updater.denetle().catch(e => { console.error('güncelleme:', e.message); return null; }),
@@ -283,7 +292,7 @@ const PET = {
       if (!pet) return;
       const a = store.ayarlar, ad = a.kullaniciAdi ? ' ' + a.kullaniciAdi : '';
       animate(['salla']);
-      speak(a.karsilandi ? `Selam${ad}, ben geldim!` : `Merhaba${ad}! Ben ${a.petAdi}. ${getKey() ? 'Üstüme gel, mikrofona bas ve benimle konuş.' : 'Üstüme gelip bana yazabilirsin. Sesli sohbet için Ayarlardan ücretsiz Gemini anahtarını ekle.'}`);
+      speak(a.karsilandi ? `Selam${ad}, ben geldim!` : `Merhaba${ad}! Ben ${a.petAdi}. ${getKey() ? (a.ses.adiyla ? 'Adımı söyle, hemen cevap vereyim.' : 'Üstüme gel, mikrofona bas ve benimle konuş.') : 'Üstüme gelip bana yazabilirsin. Sesli sohbet için Ayarlardan ücretsiz Gemini anahtarını ekle.'}`);
       if (!a.karsilandi) store.updateSettings({ karsilandi: true });
     }, 600);
     return petState();
@@ -293,6 +302,27 @@ const PET = {
     if (!getKey()) { speak('Seni duyabilmem için Ayarlardaki Zekâ bölümüne ücretsiz Gemini anahtarını eklemen gerekiyor.'); return ''; }
     if (busy && !asking) { say({ tip: 'adim', metin: 'Elimde bir iş var. Durdurmak için kare düğmeye bas.' }); return ''; }
     try { const t = await brain.transcribe(wav); if (t) { say({ tip: 'duydum', metin: t }); handleUserText(t); } else say({ tip: 'adim', metin: 'Seni duyamadım, bir daha söyler misin?' }); return t; } catch (e) { speak(explain(e), { sessiz: true }); return ''; }
+  },
+  // Adıyla seslenilince: basit işler hemen, gerisi kesin yazıya dökümle yapılır. 'degil' = ona seslenilmemiş.
+  seslen: async ({ komut, emin, ses }) => {
+    if (/^(dur|sus|iptal|vazgeç|yeter|hayır|yapma|olmaz)$/.test(normalize(komut))) { handleUserText(komut); return ''; }
+    if (busy && !asking) { say({ tip: 'adim', metin: 'Elimde bir iş var. Bırakmamı istersen adımı söyleyip "dur" de.' }); return ''; }
+    const i = local.parse(komut, store.ayarlar);
+    if (!asking && (!getKey() || (emin && i && ['saat', 'tarih', 'ad', 'uyu', 'uyan', 'hareket', 'ses'].includes(i.tur)))) { handleUserText(komut); return ''; }
+    if (!getKey()) return ''; // onay bekleniyor: düğme ekranda duruyor
+    try {
+      const t = await brain.transcribe(ses);
+      if (!t || (!emin && !PetAd.cagri(t, store.ayarlar.petAdi))) return 'degil';
+      komut = PetAd.ayikla(t, store.ayarlar.petAdi) || komut;
+    } catch (e) { console.error('döküm:', e.message); if (asking) return ''; }
+    say({ tip: 'duydum', metin: komut }); handleUserText(komut); return '';
+  },
+  seslenildi: () => { setSleep(false); clearInterval(walk); walk = null; say({ tip: 'yuru', acik: false }); if (!visible) showPet(true); life.change({ ilgi: 3 }); lastTalk = Date.now(); },
+  mikrofonlar: l => { mikler = (Array.isArray(l) ? l : []).slice(0, 12).map(x => String(x).slice(0, 120)); tellSettings({ tip: 'durum' }); },
+  'ad-ogrenildi': l => {
+    const ad = store.ayarlar.petAdi, s = store.ayarlar.seslenme;
+    store.updateSettings({ seslenme: { ad, duyulan: [...new Set([...(s.ad === ad ? s.duyulan : []), ...l.map(PetAd.sade).filter(x => x && !PetAd.cagri(x, ad))])].slice(-8) } });
+    say({ tip: 'ayar', ...petState() });
   },
   seslendir: t => (getKey() ? brain.speak(String(t).slice(0, 1500), store.ayarlar.ses.geminiSesi).catch(e => { console.error('ses:', e.message); return null; }) : null),
   durdur: stopAll,
@@ -321,6 +351,7 @@ app.on('second-instance', openSettings);
 app.on('window-all-closed', () => {}); // karakter ya da ayar kapanınca kararı kendimiz veriyoruz
 app.on('will-quit', () => { globalShortcut.unregisterAll(); helper.stop(); store.flush(); });
 app.whenReady().then(() => {
+  protocol.handle('petpi', async () => { try { return new Response(await fs.promises.readFile(MODEL), { headers: { 'access-control-allow-origin': '*' } }); } catch { return new Response('', { status: 404 }); } });
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(perm === 'media' && wc === pet?.webContents && !(d.mediaTypes || []).includes('video')));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === 'media' && !!pet && wc === pet.webContents);
   screen.on('display-metrics-changed', () => { if (pet && !drag) { const b = pet.getBounds(); placePet(b.x, b.y); } });

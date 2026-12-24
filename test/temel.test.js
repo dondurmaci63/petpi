@@ -59,3 +59,14 @@ test('güncelleme öncesi yedek tam alınır, son 3 yedek kalır', () => {
   assert(!fs.existsSync(path.join(y, 'yedekler'))); assert.equal(fs.readdirSync(path.join(d, 'yedekler')).length, 3); assert.equal(new Store(d).ayarlar.petAdi, 'Mavi');
   assert(icinde(path.join(d, 'x'), d)); assert(icinde(d, d)); assert(!icinde(d, path.join(d, 'x'))); assert(!icinde(d + '2', d));
 });
+test('adıyla seslenince anlar, sıradan konuşmada susar', () => {
+  const { cagri, sade } = require('../src/shared/ad'), D = ['fatih', 'batı'];
+  // Sol taraf, tanıyıcının gerçek kayıtlarda yazdığı sözler
+  for (const [s, ad, komut, d] of [
+    ['fatih', 'Pati', ''], ['fatih saat kaç', 'Pati', 'saat kaç'], ['fatih youtube ve ağaç', 'Pati', 'youtube ve aç'], ['hey fatih bana bir şarkı ağaç', 'Pati', 'bana bir şarkı aç'],
+    ['batı yarın hava nasıl olacak', 'Pati', 'yarın hava nasıl olacak'], ['mia saat kaç', 'Mia', 'saat kaç'], ['boncuk müzik ağaç', 'Boncuk', 'müzik aç'], ['zeytin gel buraya', 'Zeytin', 'gel buraya'],
+    ['ejder bana bir hikaye anlat', 'Ejder', 'bana bir hikaye anlat'], ['saat kaç boncuk', 'Boncuk', 'saat kaç'], ['nutuk bana yardım et', 'Naruto', 'bana yardım et', ['nutuk']], ['kara kedi gel', 'Kara Kedi', 'gel'],
+  ]) assert.equal(cagri(s, ad, d || D)?.komut, komut, s);
+  for (const s of ['bugün hava çok güzel dışarı çıkalım mı', 'yarınki parti çok kalabalık olacak', 'katı yumurta yedim batı tarafına yürüdük', 'hatice abla hattı kapattı sonra yatıp buydu', '', '[unk]']) assert.equal(cagri(s, 'Pati', D), null, s);
+  assert.equal(sade('hey fatih'), 'fatih'); assert.equal(sade('evet'), ''); assert.equal(sade('bugün hava çok güzel'), '');
+});

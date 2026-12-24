@@ -35,6 +35,34 @@
     if (p.length > n) { const b = bul(p.slice(-n).join(' '), ad); if (b && !b.once && !b.sonra) return p.slice(0, -n).join(' ').replace(/[\s,]+$/, ''); }
     return s;
   }
-  const api = { bul, ayikla, uzaklik };
+  // Pete seslenildi mi? Ad cümlenin başında (en fazla bir selam sözünden sonra) ya da sonunda olmalı.
+  // duyulan: tanıyıcının bu ad yerine yazdığı sözler ("Pati" için "fatih" gibi). { komut, emin } ya da null döner.
+  const SELAM = /^(hey|ey|e|ee|ya|hop|selam|merhaba|alo|günaydın|tamam|peki|canım)$/;
+  function cagri(metin, ad, duyulan = []) {
+    const k = normalize(metin).replace(/\[?unk\]?/g, ' ').split(' ').filter(Boolean);
+    const dene = (aranan, sinir) => {
+      const hedef = normalize(aranan).replace(/ /g, ''), n = normalize(aranan).split(' ').length;
+      if (!hedef) return null;
+      let en = null;
+      const bak = (i, w) => {
+        if (w < 1 || i < 0 || i + w > k.length) return;
+        const u = uzaklik(k.slice(i, i + w).join(''), hedef);
+        if (u <= hedef.length * sinir && (!en || u < en.u)) en = { u, i, w };
+      };
+      for (let w = 1; w <= n + 1; w++) { bak(0, w); if (SELAM.test(k[0] || '')) bak(1, w); }
+      if (!en && k.length <= 8) for (let w = 1; w <= n + 1; w++) bak(k.length - w, w);
+      return en && (en.i + en.w === k.length && en.i > 1 ? k.slice(0, en.i) : k.slice(en.i + en.w)).join(' ');
+    };
+    // Küçük Türkçe model "aç" sözünü çoğu zaman "ağaç" diye duyuyor
+    const duzelt = s => s.replace(/(^| )ağaç$/, '$1aç');
+    const a = dene(ad, .25);
+    if (a !== null) return { komut: duzelt(a), emin: true };
+    for (const d of duyulan) { const b = dene(d, .1); if (b !== null) return { komut: duzelt(b), emin: false }; }
+    return null;
+  }
+  // Ad öğretilirken duyulan söz. Çok sık geçen sözler ad yerine kabul edilmez, yoksa her cümlede uyanır.
+  const SIK = new Set('ve bir bu şu o ne evet hayır var yok ben sen biz siz da de mi mı ki çok daha ama için gibi iyi tamam şey hey ya hadi peki bana sana'.split(' '));
+  const sade = metin => { const k = normalize(metin).split(' ').filter(Boolean); while (k.length > 1 && SELAM.test(k[0])) k.shift(); return k.length && k.length <= 3 && k.join('').length > 1 && !k.every(x => SIK.has(x)) ? k.join(' ') : ''; };
+  const api = { sade, bul, ayikla, uzaklik, cagri };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PetAd = api;
 })(globalThis);

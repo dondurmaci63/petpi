@@ -1,4 +1,4 @@
-// Mikrofon ve konuşma. Mikrofon yalnızca sen konuşurken açıktır, her kayıttan sonra tamamen kapanır.
+// Düğmeyle konuşma kaydı ve petin sesi. Adını bekleyen sürekli dinleme kulak.js içindedir.
 /* global petpi */
 // 16 kHz tek kanal WAV
 function wav(samples, rate) {
@@ -14,12 +14,12 @@ const fromB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const Mikrofon = {
   aktif: null,
   // Konuşma bitince WAV (base64), hiç konuşulmadıysa null döner.
-  async dinle(seviye) {
+  async dinle(seviye, mikrofon) {
     if (this.aktif) return null;
     const oturum = this.aktif = { iptal: false, bitir: false };
     let akis, ctx;
     try {
-      akis = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      akis = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...(mikrofon && { deviceId: mikrofon }) } });
       ctx = new AudioContext();
       const an = ctx.createAnalyser(); an.fftSize = 1024;
       ctx.createMediaStreamSource(akis).connect(an);

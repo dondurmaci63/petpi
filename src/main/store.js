@@ -8,7 +8,8 @@ const DEFAULTS = {
   ayarlar: {
     petAdi: 'Pati', kullaniciAdi: '', kisilik: 'neseli',
     gorunum: { ...preset('kedi'), boyut: 1, resim: '' },
-    ses: { konussun: true, motor: 'windows', windowsSesi: '', geminiSesi: 'Puck', hiz: 1.05, ton: 1.25, surekliSohbet: false },
+    ses: { konussun: true, motor: 'windows', windowsSesi: '', geminiSesi: 'Puck', hiz: 1.05, ton: 1.25, surekliSohbet: false, adiyla: true, kapaliMikler: [] },
+    seslenme: { ad: 'Pati', duyulan: ['fatih', 'batı'] }, // tanıyıcının bu ad yerine duyduğu sözler
     canlilik: { istekler: 'normal', gezinsin: true, animasyonHizi: 1, istekleriSeslendir: false },
     animasyonlar: [{ ad: 'Zafer dansı', adimlar: ['zipla', 'don', 'dans'] }],
     izin: 'normal', dusukSistem: true, bilgisayarlaAcil: false, anahtarSifreli: '', karsilandi: false,

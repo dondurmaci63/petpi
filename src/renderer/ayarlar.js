@@ -50,7 +50,11 @@ const SEKME = {
       h('h2', {}, 'Tanışalım'), satir('Sana nasıl seslensin?', h('input', { type: 'text', maxLength: 40, value: A.kullaniciAdi, placeholder: 'Adın ya da lakabın', oninput: e => kaydet({ kullaniciAdi: e.target.value }) })),
       satir('Kişiliği', secenek({ neseli: 'Neşeli', sakin: 'Sakin', bilge: 'Bilge', haylaz: 'Haylaz', ciddi: 'Ciddi', tsundere: 'Tsundere' }, A.kisilik, v => kaydet({ kisilik: v }))),
       h('h2', {}, 'Sesi'), kutu('Cevaplarını sesli söylesin', '', s.konussun, v => alt('ses', { konussun: v })),
-      kutu('Kesintisiz sohbet', 'Sesli konuştuğunda cevabını verir, sonra seni yeniden dinler. Susarsan mikrofon kapanır.', s.surekliSohbet, v => alt('ses', { surekliSohbet: v })),
+      kutu('Kesintisiz sohbet', 'Sesli konuştuğunda cevabını verir, sonra seni yeniden dinler. Susarsan adını söylemeni bekler.', s.surekliSohbet, v => alt('ses', { surekliSohbet: v })),
+      h('h2', {}, 'Seslenince cevap'),
+      kutu('Adını söyleyince cevap versin', 'Bilgisayarın ve kulaklığın mikrofonunu sürekli dinler. Dinleme bu bilgisayarda yapılır, kaydedilmez. Yalnızca ona seslendiğin ya da adını duyar gibi olduğu cümle Google’a gider.', s.adiyla, v => { alt('ses', { adiyla: v }); ciz(); }),
+      s.adiyla && satir('Adını sesinden öğret', h('button', { type: 'button', onclick: async () => { await gonder(); await cagir('ad-ogret'); bildir('Karakterinin yanındaki yazıyı izle.'); } }, 'Öğret'), 'Seslendiğinde duymuyorsa üç kez söyleyip öğret'),
+      s.adiyla && (A.mikler || []).map(m => kutu(m, /bluetooth|hands-free|airpods|buds/i.test(m) ? 'Bluetooth kulaklıkta mikrofon açıkken müzik kalitesi düşebilir.' : '', !s.kapaliMikler.includes(m), v => alt('ses', { kapaliMikler: v ? A.ses.kapaliMikler.filter(x => x !== m) : [...A.ses.kapaliMikler, m] }))),
       satir('Ses kaynağı', secenek({ windows: 'Windows sesi', gemini: 'Gemini sesi' }, s.motor, v => alt('ses', { motor: v })), s.motor === 'gemini' ? 'Daha doğal, günlük ücretsiz sınırı var' : 'Sınırsız, internetsiz çalışır'),
       s.motor === 'gemini' ? satir('Ses', secenek(Object.fromEntries(G.map(x => [x, x])), s.geminiSesi, v => alt('ses', { geminiSesi: v })))
         : [satir('Ses', h('div', {}, sesler, not)), kaydirma('Konuşma hızı', s.hiz, .7, 1.5, .05, v => alt('ses', { hiz: v })), kaydirma('İncelik', s.ton, .5, 2, .05, v => alt('ses', { ton: v }))],

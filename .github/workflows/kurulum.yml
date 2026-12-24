@@ -17,10 +17,28 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm test
+      - uses: actions/cache@v4
+        id: model
+        with: { path: dinleme, key: vosk-model-small-tr-0.3 }
+      - name: Türkçe dinleme modelini indir
+        if: steps.model.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o m.zip https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip
+          echo "8c8d07cec1bce31add14967c16891c84152cdf76d391e33c08278119b9ea96e5  m.zip" | sha256sum -c
+          unzip -q m.zip && mkdir -p dinleme && tar czf dinleme/model.tar.gz vosk-model-small-tr-0.3
       - run: npm run kur
       - name: Kur, aç ve ekranını çek
         shell: powershell
         run: ./scripts/kurulumu-dene.ps1
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Seslen ve cevabını bekle
+        shell: bash
+        run: |
+          pip install -q piper-tts && python -m piper.download_voices tr_TR-dfki-medium
+          python -X utf8 scripts/ornek-ses.py
+          node scripts/dinlemeyi-dene.js
       - name: Eski sürümden yeniye güncelle, verileri karşılaştır
         shell: pwsh
         run: |
