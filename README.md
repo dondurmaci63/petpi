@@ -8,10 +8,22 @@ Windows ekranında yaşayan, sesli konuşan, seni tanıyan ve bilgisayarda iş y
 3. **Zekâ** sekmesinden ücretsiz [Gemini anahtarını](https://aistudio.google.com/apikey) ekle.
 4. **Çalıştır**'a bas.
 
-Ctrl+Alt+Boşluk konuşmayı başlatır, Ctrl+Alt+S yaptığı her şeyi durdurur.
+Ctrl+Alt+Boşluk konuşmayı başlatır, Ctrl+Alt+S yaptığı her şeyi durdurur, Ctrl+Alt+G gizlilik modunu açıp kapatır.
 
 ## Seslenince cevap
 Pet bilgisayarın ve kulaklığın mikrofonunu sürekli dinler. "Pati, saat kaç?" gibi bir cümleye cevap verir, yalnızca adını söylersen "Efendim?" deyip seni bekler. Konuşma, [Vosk](https://alphacephei.com/vosk/) küçük Türkçe modeliyle bu bilgisayarda yazıya dökülür ve kaydedilmez. Google'a yalnızca pete seslenilen cümleler ve adı duyar gibi olduğu cümleler gider. Adını duymakta zorlanırsa sağ tık menüsündeki **Adını sesinden öğret** ile üç kez seslen. Dinleme aynı menüden ya da **Kişilik ve ses** sekmesinden kapatılır.
+
+## Ekran okuma ve güvenlik
+**İzinler** sekmesinde ekrana bakma kapalı, her seferinde sor ya da açık olarak seçilir. "Ekranıma bak" ya da "seçili yazıyı oku" demen o iş için izin sayılır.
+- Başlığında gizli listedeki sözlerden biri geçen pencereler görüntüde karartılır, yazıları okunmaz ve içlerine tıklanmaz.
+- Gizlilik modunda ekrana ve kopyalanan yazıya bakamaz, fareyi ve klavyeyi kullanamaz.
+- Silme, var olan dosyanın üzerine yazma, onay istenen düğmeler, mesaj gönderme ve riskli komutlar her izin seviyesinde sorulur.
+- Yaptığı işler **Neler yaptı?** günlüğünde görünür. Günlük yalnızca bu bilgisayarda durur.
+
+Yapay zekâ yine de yanılabilir, önemli işlerde ekrana göz at.
+
+## Asistan
+Hava durumu, sabah özeti, mola hatırlatması, yapılacaklar, tekrarlayan hatırlatıcılar, odak sayacı, hesap, müzik kontrolü, küçük oyunlar ve rutinler. Rutin, tek sözle birkaç uygulama ve siteyi birlikte açar. Hava için şehir adı [Open-Meteo](https://open-meteo.com/) servisine gider.
 
 ## Veriler
 Ayarlar, hafıza, sohbetler ve petin veri seti `C:\Users\<adın>\PetPi` klasöründe durur. Sohbet, ses kaydı ve iş yaparken alınan ekran görüntüleri cevap üretmek için Google Gemini'ye gönderilir. Ücretsiz kullanımda Google bunları ürünlerini geliştirmek için kullanabilir.

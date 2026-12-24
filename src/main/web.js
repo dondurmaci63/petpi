@@ -1,24 +1,52 @@
 // İnternetten sayfa okuma. Ev ağındaki cihazlara ve bu bilgisayara istek atmaz.
 const dns = require('dns').promises;
 const net = require('net');
+const zlib = require('zlib');
 
 function isPrivate(ip) {
   if (net.isIPv6(ip)) {
     const v = ip.toLowerCase();
     const m = v.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
     if (m) return isPrivate(m[1]);
-    return !/^[23]/.test(v); // yalnızca genel (2000::/3) adresler
+    return !/^[23]/.test(v) || /^2002:/.test(v) || /^2001:(0{0,4}:|0{0,3}[0-9a-f]:|db8:)/.test(v); // yalnızca genel (2000::/3) adresler; içine yerel adres gizlenebilen tüneller hariç
   }
-  const [a, b] = ip.split('.').map(Number);
-  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b < 128);
+  const [a, b, c] = ip.split('.').map(Number);
+  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b < 32) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b < 128) || (a === 198 && (b === 18 || b === 19)) || (a === 192 && b === 0 && c === 0);
 }
-async function assertPublic(url) {
-  const u = new URL(url);
+// Denetim bağlantı anında yapılır: ad denetimden sonra yerel bir adrese çevrilemez (DNS rebinding).
+function lookup(host, opt, cb) {
+  dns.lookup(host, { ...opt, all: true }).then(ips => {
+    if (!ips.length || ips.some(i => isPrivate(i.address))) return cb(new Error('Yerel ağ adresleri okunamaz.'));
+    opt.all ? cb(null, ips) : cb(null, ips[0].address, ips[0].family);
+  }, cb);
+}
+function assertPublic(url) {
+  const u = new URL(url), host = u.hostname.replace(/^\[|\]$/g, '');
   if (!/^https?:$/.test(u.protocol)) throw new Error('Yalnızca http ve https adresleri okunabilir.');
-  const host = u.hostname.replace(/^\[|\]$/g, '');
-  const ips = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true });
-  if (ips.some(i => isPrivate(i.address))) throw new Error('Yerel ağ adresleri okunamaz.');
-  return u.href;
+  if (net.isIP(host) ? isPrivate(host) : /(^|\.)localhost$/i.test(host)) throw new Error('Yerel ağ adresleri okunamaz.');
+  return u;
+}
+function get(u, signal) {
+  return new Promise((res, rej) => {
+    const q = require(u.protocol === 'https:' ? 'https' : 'http').get(u, { lookup, signal, agent: false, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PetPi)', 'Accept-Language': 'tr,en;q=0.7', 'Accept-Encoding': 'gzip, br' } }, r => {
+      const h = r.headers, st = r.statusCode;
+      if (st >= 300 && st < 400 && h.location) { r.destroy(); return res({ git: new URL(h.location, u).href }); }
+      const fail = m => { r.destroy(); rej(new Error(m)); };
+      if (st < 200 || st >= 300) return fail('Sayfa açılmadı (HTTP ' + st + ')');
+      if (!/text|json|xml/.test(h['content-type'] || 'text')) return fail('Bu adres metin sayfası değil.');
+      const enc = h['content-encoding'], z = enc === 'gzip' ? zlib.createGunzip() : enc === 'br' ? zlib.createBrotliDecompress() : null;
+      const body = z ? r.pipe(z) : r, parts = []; let size = 0, bitti = false;
+      const son = () => {
+        if (bitti) return; bitti = true; r.destroy();
+        const b = Buffer.concat(parts), c = ((h['content-type'] || '').match(/charset=["']?([\w-]+)/i) || b.toString('latin1', 0, 2000).match(/charset=["']?([\w-]+)/i) || [])[1];
+        let d; try { d = new TextDecoder(c || 'utf-8'); } catch { d = new TextDecoder(); }
+        res({ metin: d.decode(b) });
+      };
+      body.on('data', c => { if (bitti) return; size += c.length; parts.push(c); if (size > 2e6) son(); }).on('end', son).on('error', e => { if (!bitti) rej(e); });
+      r.on('error', e => { if (!bitti) rej(e); });
+    });
+    q.on('error', rej);
+  });
 }
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 function toText(html) {
@@ -32,14 +60,9 @@ async function readPage(url, signal) {
   if (!/^[a-z]+:/i.test(url)) url = 'https://' + url;
   const limit = AbortSignal.any([AbortSignal.timeout(15000), ...(signal ? [signal] : [])]);
   for (let i = 0; i < 5; i++) {
-    url = await assertPublic(url);
-    const r = await fetch(url, { redirect: 'manual', signal: limit, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; PetPi)', 'Accept-Language': 'tr,en;q=0.7' } });
-    if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { url = new URL(r.headers.get('location'), url).href; continue; }
-    if (!r.ok) throw new Error('Sayfa açılmadı (HTTP ' + r.status + ')');
-    if (!/text|json|xml/.test(r.headers.get('content-type') || 'text')) throw new Error('Bu adres metin sayfası değil.');
-    let size = 0; const parts = [];
-    for await (const c of r.body) { size += c.length; parts.push(c); if (size > 2e6) break; }
-    return { adres: url, metin: toText(Buffer.concat(parts).toString('utf8')).slice(0, 9000) };
+    const u = assertPublic(url), r = await get(u, limit);
+    if (r.git) { url = r.git; continue; }
+    return { adres: u.href, metin: toText(r.metin).slice(0, 9000) };
   }
   throw new Error('Çok fazla yönlendirme.');
 }

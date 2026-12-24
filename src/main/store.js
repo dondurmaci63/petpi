@@ -1,8 +1,12 @@
 // Tüm veriler kullanıcının bilgisayarında, tek klasörde durur.
 const fs = require('fs');
+const { randomUUID } = require('crypto');
 const path = require('path');
 const { normalize } = require('../shared/moves');
 const { preset } = require('../shared/looks');
+const { ilerlet, TEKRAR } = require('./ekler');
+
+const kimlik = () => randomUUID().slice(0, 13);
 
 const DEFAULTS = {
   ayarlar: {
@@ -12,12 +16,16 @@ const DEFAULTS = {
     seslenme: { ad: 'Pati', duyulan: ['fatih', 'batı'] }, // tanıyıcının bu ad yerine duyduğu sözler
     canlilik: { istekler: 'normal', gezinsin: true, animasyonHizi: 1, istekleriSeslendir: false },
     animasyonlar: [{ ad: 'Zafer dansı', adimlar: ['zipla', 'don', 'dans'] }],
-    izin: 'normal', dusukSistem: true, bilgisayarlaAcil: false, anahtarSifreli: '', karsilandi: false,
+    izin: 'normal', ekran: 'sor', ekranAlan: 'tum', gizlilik: false,
+    gizliPencereler: ['banka', 'bank', 'bitwarden', '1password', 'keepass', 'lastpass', 'dashlane', 'şifre', 'parola', 'password', 'binance', 'btcturk', 'paribu', 'cüzdan', 'wallet', 'gizli sekme', 'gizli gözatma', 'inprivate', 'incognito', 'private browsing', 'e-devlet', 'türkiye.gov.tr', 'e-nabız'],
+    asistan: { sehir: '', sabah: true, mola: 0, rutinler: [] },
+    dusukSistem: true, bilgisayarlaAcil: false, anahtarSifreli: '', karsilandi: false,
   },
   profil: { bilgiler: [] },
-  pet: { xp: 0, tokluk: 80, enerji: 90, ilgi: 70, merak: 40, sonTik: 0, sorulan: [], dogum: 0 },
+  pet: { xp: 0, tokluk: 80, enerji: 90, ilgi: 70, merak: 40, sonTik: 0, sorulan: [], dogum: 0, sonBrif: '' },
   beceriler: [],
   hatirlaticilar: [],
+  yapilacaklar: [],
 };
 
 const README = `PetPi veri klasörü
@@ -28,6 +36,9 @@ pet.json              Gelişimi ve ihtiyaçları
 beceriler.json        Öğrendiği iş tarifleri
 hatirlaticilar.json   Kurduğun hatırlatıcılar
 notlar.md             Aldırdığın notlar
+yapilacaklar.json     Yapılacaklar listen
+islemler.jsonl        Petinin senin için yaptığı son işlerin günlüğü
+dosyalar/             Petinin senin için oluşturduğu dosyalar
 sohbetler/            Aylık sohbet geçmişi
 yedekler/             Her güncellemeden önce alınan son 3 yedek
 veri-seti/            Kendi öğrenme veri seti: ornekler.jsonl (soru, cevap, kullandığı araçlar, puan)
@@ -49,11 +60,13 @@ const tokens = t => normalize(t).split(' ').filter(w => w.length > 1).map(w => w
 class Store {
   constructor(dir) {
     this.dir = dir;
-    for (const d of ['', 'sohbetler', 'veri-seti']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+    for (const d of ['', 'sohbetler', 'veri-seti', 'dosyalar']) fs.mkdirSync(path.join(dir, d), { recursive: true });
     fs.writeFileSync(path.join(dir, 'OKU-BENI.txt'), README);
     for (const k of Object.keys(DEFAULTS)) this[k] = this.#load(k);
     this.ornekler = this.#loadExamples();
     this.timers = {};
+    this.hatirlaticilar = this.hatirlaticilar.filter(h => h && Number.isFinite(h.zaman));
+    this.islemler = this.#loadActions();
   }
   #load(name) {
     const f = path.join(this.dir, name + '.json');
@@ -87,8 +100,9 @@ class Store {
     }
     return [...byId.values()].filter(o => o.soru).slice(-1500); // düşük bellek için üst sınır
   }
-  addExample(soru, cevap, araclar) {
-    const o = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), zaman: new Date().toISOString(), soru, cevap, araclar, puan: 0 };
+  // dis: cevap bir sayfadan, dosyadan ya da ekrandan geldiyse doğru. Böyle cevaplar sonraki konuşmalara örnek yapılmaz.
+  addExample(soru, cevap, araclar, dis) {
+    const o = { id: kimlik(), zaman: new Date().toISOString(), soru, cevap, araclar, puan: 0, ...(dis ? { dis: true } : {}) };
     this.ornekler.push(o);
     if (this.ornekler.length > 1500) this.ornekler.shift();
     fs.appendFileSync(this.exampleFile, JSON.stringify(o) + '\n');
@@ -126,7 +140,7 @@ class Store {
   addFact(metin, kaynak = 'sohbet') {
     metin = String(metin || '').trim().slice(0, 300);
     if (!metin || this.profil.bilgiler.some(b => normalize(b.metin) === normalize(metin))) return false;
-    this.profil.bilgiler.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), metin, kaynak, zaman: new Date().toISOString() });
+    this.profil.bilgiler.push({ id: kimlik(), metin, kaynak, zaman: new Date().toISOString() });
     this.save('profil');
     return true;
   }
@@ -139,11 +153,54 @@ class Store {
   }
   removeSkill(ad) { this.beceriler = this.beceriler.filter(b => b.ad !== ad); this.save('beceriler'); }
   addNote(metin) { fs.appendFileSync(path.join(this.dir, 'notlar.md'), `- ${new Date().toLocaleString('tr-TR')}: ${metin}\n`); }
-  addReminder(metin, zaman) { this.hatirlaticilar.push({ id: Date.now().toString(36), metin, zaman }); this.save('hatirlaticilar'); }
+  addReminder(metin, zaman, tekrar) {
+    const h = { id: kimlik(), metin: String(metin || 'Hatırlatma').trim().slice(0, 300), zaman, ...(Object.hasOwn(TEKRAR, tekrar || '') ? { tekrar } : {}) };
+    this.hatirlaticilar.push(h); this.hatirlaticilar.sort((a, b) => a.zaman - b.zaman); this.save('hatirlaticilar');
+    return h;
+  }
+  removeReminder(id) { const n = this.hatirlaticilar.length; this.hatirlaticilar = this.hatirlaticilar.filter(h => h.id !== id); this.save('hatirlaticilar'); return this.hatirlaticilar.length < n; }
   dueReminders(now = Date.now()) {
     const due = this.hatirlaticilar.filter(h => h.zaman <= now);
-    if (due.length) { this.hatirlaticilar = this.hatirlaticilar.filter(h => h.zaman > now); this.save('hatirlaticilar'); }
+    if (due.length) {
+      this.hatirlaticilar = [...this.hatirlaticilar.filter(h => h.zaman > now), ...due.filter(h => h.tekrar).map(h => ({ ...h, zaman: ilerlet(h.zaman, h.tekrar, now) }))].sort((a, b) => a.zaman - b.zaman);
+      this.save('hatirlaticilar');
+    }
     return due;
+  }
+  addTodo(metin) {
+    metin = String(metin || '').trim().slice(0, 200);
+    if (!metin) throw new Error('Eklenecek iş boş.');
+    if (this.yapilacaklar.some(t => !t.bitti && normalize(t.metin) === normalize(metin))) return;
+    this.yapilacaklar = [...this.yapilacaklar, { id: kimlik(), metin, bitti: false }].slice(-300); this.save('yapilacaklar');
+  }
+  // Kimlikle ya da adıyla bulur; yarım söylenen ad yalnızca tek işe uyuyorsa geçerlidir.
+  doneTodo(ne) {
+    const n = normalize(ne), acik = this.yapilacaklar.filter(t => !t.bitti), yakin = n.length > 2 ? acik.filter(t => normalize(t.metin).includes(n)) : [];
+    const t = acik.find(x => x.id === ne || normalize(x.metin) === n) || (yakin.length === 1 ? yakin[0] : null);
+    if (t) { t.bitti = true; this.save('yapilacaklar'); }
+    return t;
+  }
+  removeTodo(id) { this.yapilacaklar = this.yapilacaklar.filter(t => t.id !== id); this.save('yapilacaklar'); }
+
+  // --- İşlem günlüğü: petin yaptığı her şey ---
+  get actionFile() { return path.join(this.dir, 'islemler.jsonl'); }
+  #loadActions() {
+    let l = [];
+    try { l = fs.readFileSync(this.actionFile, 'utf8').split('\n').filter(Boolean); } catch { return []; }
+    if (l.length > 500) { l = l.slice(-500); fs.writeFileSync(this.actionFile, l.join('\n') + '\n'); }
+    return l.map(x => { try { return JSON.parse(x); } catch { return null; } }).filter(Boolean);
+  }
+  logAction(arac, ozet, sonuc) {
+    const o = { zaman: new Date().toISOString(), arac, ozet: String(ozet || '').slice(0, 160), sonuc };
+    this.islemler.push(o); if (this.islemler.length > 500) this.islemler.shift();
+    fs.appendFile(this.actionFile, JSON.stringify(o) + '\n', () => {});
+  }
+  clearActions() { this.islemler = []; fs.rmSync(this.actionFile, { force: true }); }
+  // Öğrendiklerine dokunmadan sohbet geçmişini ve soru-cevap örneklerini siler.
+  clearChats() {
+    const d = path.join(this.dir, 'sohbetler');
+    for (const f of fs.readdirSync(d)) if (f.endsWith('.jsonl')) fs.rmSync(path.join(d, f), { force: true });
+    this.ornekler = []; fs.rmSync(this.exampleFile, { force: true });
   }
 }
 module.exports = { Store, DEFAULTS };

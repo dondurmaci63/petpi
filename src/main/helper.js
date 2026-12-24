@@ -1,11 +1,12 @@
 // Windows yardımcısı: fare, klavye, ekran. Yalnızca gerektiğinde açılır, 2 dakika boş kalınca kapanır.
 const { spawn } = require('child_process');
 const readline = require('readline');
+const { BIN } = require('./guvenlik');
 
 class Helper {
   constructor(script) { this.script = script; this.proc = null; this.waiting = new Map(); this.id = 0; }
   #start() {
-    const p = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-MTA', '-ExecutionPolicy', 'Bypass', '-File', this.script], { windowsHide: true });
+    const p = spawn(BIN.powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-MTA', '-ExecutionPolicy', 'Bypass', '-File', this.script], { windowsHide: true });
     this.proc = p;
     let err = '';
     p.stderr.on('data', d => { err = (err + d).slice(-600); });

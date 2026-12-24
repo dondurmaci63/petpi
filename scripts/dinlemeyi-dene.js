@@ -14,7 +14,7 @@ const yuk = async (ad, sn) => { const a = olc(); await bekle(sn * 1000); const b
 
 (async () => {
   kapat(); fs.rmSync(sohbet, { recursive: true, force: true });
-  fs.writeFileSync(path.join(veri, 'ayarlar.json'), JSON.stringify({ karsilandi: true }));
+  fs.writeFileSync(path.join(veri, 'ayarlar.json'), JSON.stringify({ karsilandi: true, asistan: { sabah: false } }));
   const t = Date.now(); ac('konusma.wav');
   for (; !/Saat \d/.test(kayit()); await bekle(1000)) assert(Date.now() - t < 120e3, 'pete seslenildi ama cevap gelmedi: ' + kayit());
   console.log(`cevap verdi (${Math.round((Date.now() - t) / 1000)} sn)`); await yuk('Konuşma sürerken', 50);

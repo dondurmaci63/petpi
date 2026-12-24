@@ -32,6 +32,11 @@ namespace PetPi {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int val, int size);
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
 
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
     static List<AutomationElement> son = new List<AutomationElement>();
@@ -61,8 +66,13 @@ namespace PetPi {
     static object Yap(string komut, Dictionary<string, object> a) {
       switch (komut) {
         case "ping": return "tamam";
-        case "ekran": return Ekran();
-        case "ogeler": return Ogeler(Pencere(Int(a, "haric", 0)));
+        case "ekran": return Ekran(a);
+        case "yazi": return Yazi(a);
+        case "ogeler": {
+          IntPtr h = Pencere(Int(a, "haric", 0));
+          if (Gizli(h, Liste(a))) { var g = Bilgi(h); g["gizli"] = true; g["baslik"] = ""; g["ogeler"] = new object[0]; son = new List<AutomationElement>(); return g; }
+          return Ogeler(h);
+        }
         case "onplan": return Onplan(Int(a, "haric", 0));
         case "nokta": return Nokta(a);
         case "tikla": return Tikla(a);
@@ -106,20 +116,107 @@ namespace PetPi {
       lock (r) return new Dictionary<string, object>(r);
     }
 
+    // --- Gizli tutulacak pencereler ---
+    static string Sade(string t) { return t.Replace('\u0130', 'i').Replace('\u0131', 'i').Replace('I', 'i').ToLowerInvariant(); }
+    static List<string> Liste(Dictionary<string, object> a) {
+      var l = new List<string>();
+      if (a.ContainsKey("gizli") && a["gizli"] is System.Collections.IEnumerable) foreach (object o in (System.Collections.IEnumerable)a["gizli"]) { string k = Sade(o.ToString().Trim()); if (k.Length > 1) l.Add(k); }
+      return l;
+    }
+    static bool Gizli(IntPtr h, List<string> liste) {
+      for (int n = 0; liste.Count > 0 && h != IntPtr.Zero && n < 6; n++, h = GetWindow(h, 4)) { // sahibi gizliyse iletişim kutusu da gizli
+        uint pid; GetWindowThreadProcessId(h, out pid);
+        string ad = ""; try { ad = Process.GetProcessById((int)pid).ProcessName; } catch { }
+        string t = Sade(Metin(h) + "\n" + ad);
+        foreach (string k in liste) if (t.Contains(k)) return true;
+      }
+      return false;
+    }
+    // Gizli pencerelerin ekranda görünen kısımları. Emin olunamayan yer karartılır.
+    static void Karart(Region kara, List<string> liste, int haric) {
+      if (liste.Count == 0) return;
+      using (var ust = new Region()) {
+        ust.MakeEmpty();
+        for (IntPtr h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero; h = GetWindow(h, 2)) {
+          uint pid; GetWindowThreadProcessId(h, out pid);
+          int c; RECT k;
+          if (pid == haric || !IsWindowVisible(h) || IsIconic(h) || (DwmGetWindowAttribute(h, 14, out c, 4) == 0 && c != 0) || !GetWindowRect(h, out k)) continue;
+          var d = Rectangle.FromLTRB(k.L, k.T, k.R, k.B);
+          if (Gizli(h, liste)) using (var b = new Region(d)) { b.Exclude(ust); kara.Union(b); }
+          else if ((GetWindowLong(h, -20) & 0x80000) == 0 && Metin(h).Length > 0 && d.Width > 20 && d.Height > 20) { d.Inflate(-9, -9); ust.Union(d); } // yarı saydam olabilenler örtü sayılmaz
+        }
+      }
+    }
+
     // --- Ekran ---
-    static object Ekran() {
-      var b = Screen.PrimaryScreen.Bounds;
-      double k = Math.Min(1.0, 1280.0 / b.Width);
+    static Rectangle alan = Rectangle.Empty; // son görüntünün kapladığı yer; tıklama oranları buna göre
+    static object Ekran(Dictionary<string, object> a) {
+      int haric = Int(a, "haric", 0);
+      var liste = Liste(a);
+      IntPtr on = Pencere(haric);
+      var b = on == IntPtr.Zero ? Screen.PrimaryScreen.Bounds : Screen.FromHandle(on).Bounds;
+      RECT w;
+      if (Str(a, "alan") == "pencere" && on != IntPtr.Zero && GetWindowRect(on, out w)) { var k0 = Rectangle.Intersect(b, Rectangle.FromLTRB(w.L, w.T, w.R, w.B)); if (k0.Width > 40 && k0.Height > 40) b = k0; }
+      double k = Math.Min(1.0, 1280.0 / Math.Max(b.Width, b.Height));
+      using (var kara = new Region())
       using (var tam = new Bitmap(b.Width, b.Height, PixelFormat.Format24bppRgb))
-      using (var kucuk = new Bitmap((int)(b.Width * k), (int)(b.Height * k), PixelFormat.Format24bppRgb))
+      using (var kucuk = new Bitmap(Math.Max(1, (int)(b.Width * k)), Math.Max(1, (int)(b.Height * k)), PixelFormat.Format24bppRgb))
       using (var ms = new MemoryStream()) {
-        using (var g = Graphics.FromImage(tam)) g.CopyFromScreen(b.Location, Point.Empty, b.Size);
+        kara.MakeEmpty();
+        Karart(kara, liste, haric); // önce ve sonra bakılır: araya giren pencere de yakalanır
+        using (var g = Graphics.FromImage(tam)) {
+          g.CopyFromScreen(b.Location, Point.Empty, b.Size);
+          Karart(kara, liste, haric);
+          kara.Translate(-b.X, -b.Y);
+          g.FillRegion(Brushes.Black, kara);
+          using (var ekranda = kara.Clone()) { ekranda.Intersect(new Rectangle(Point.Empty, b.Size)); gizlenen = !ekranda.IsEmpty(g); }
+        }
         using (var g = Graphics.FromImage(kucuk)) { g.InterpolationMode = InterpolationMode.HighQualityBilinear; g.DrawImage(tam, 0, 0, kucuk.Width, kucuk.Height); }
         kucuk.Save(ms, ImageFormat.Jpeg);
+        alan = b;
         var r = new Dictionary<string, object>();
-        r["jpeg"] = Convert.ToBase64String(ms.ToArray()); r["en"] = b.Width; r["boy"] = b.Height;
+        r["jpeg"] = Convert.ToBase64String(ms.ToArray()); r["en"] = b.Width; r["boy"] = b.Height; r["gizlenen"] = gizlenen;
         return r;
       }
+    }
+    static bool gizlenen;
+
+    // Seçili yazı ya da öndeki pencerenin yazısı. Parola kutuları atlanır, pano kullanılmaz.
+    static object Yazi(Dictionary<string, object> a) {
+      IntPtr h = Pencere(Int(a, "haric", 0));
+      var r = Bilgi(h); r["metin"] = "";
+      if (Gizli(h, Liste(a))) { r["gizli"] = true; r["baslik"] = ""; return r; }
+      bool secili = Str(a, "secili") == "True";
+      var t = new Thread(delegate() {
+        try {
+          string m = "";
+          var od = AutomationElement.FocusedElement; object p;
+          uint pid; GetWindowThreadProcessId(h, out pid);
+          if (od != null && od.Current.ProcessId == pid && !od.Current.IsPassword && od.TryGetCurrentPattern(TextPattern.Pattern, out p))
+            foreach (var s in ((TextPattern)p).GetSelection()) m += s.GetText(8000);
+          var pen = AutomationElement.FromHandle(h);
+          var belge = new AndCondition(new PropertyCondition(AutomationElement.IsTextPatternAvailableProperty, true), new PropertyCondition(AutomationElement.IsPasswordProperty, false), new PropertyCondition(AutomationElement.IsOffscreenProperty, false));
+          if (m.Trim().Length == 0 || !secili) {
+            string govde = "";
+            foreach (AutomationElement e in pen.FindAll(TreeScope.Descendants, belge)) {
+              if (!e.TryGetCurrentPattern(TextPattern.Pattern, out p)) continue;
+              var tp = (TextPattern)p;
+              if (secili) { foreach (var s in tp.GetSelection()) m += s.GetText(8000); if (m.Trim().Length > 0) break; }
+              else { govde += tp.DocumentRange.GetText(12000) + "\n"; if (govde.Length > 12000) break; }
+            }
+            if (!secili && govde.Trim().Length > 0) m = govde;
+          }
+          if (!secili && m.Trim().Length < 40) {
+            var sb = new StringBuilder(m);
+            foreach (AutomationElement e in pen.FindAll(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text), new PropertyCondition(AutomationElement.IsOffscreenProperty, false)))) { sb.AppendLine(e.Current.Name); if (sb.Length > 12000) break; }
+            m = sb.ToString();
+          }
+          lock (r) r["metin"] = m.Length > 12000 ? m.Substring(0, 12000) : m;
+        } catch { }
+      });
+      t.IsBackground = true; t.Start(); bool bitti = t.Join(6000);
+      if (Gizli(h, Liste(a))) { r = new Dictionary<string, object>(); r["gizli"] = true; r["metin"] = ""; return r; } // okurken sekme değişmiş olabilir
+      lock (r) { var c = new Dictionary<string, object>(r); c["eksik"] = !bitti; return c; }
     }
 
     static object Ogeler(IntPtr h) {
@@ -172,7 +269,7 @@ namespace PetPi {
         return new Point((int)(k.X + k.Width / 2), (int)(k.Y + k.Height / 2));
       }
       if (!a.ContainsKey("x") || !a.ContainsKey("y") || a["x"] == null || a["y"] == null) throw new Exception("Tıklanacak yer verilmedi.");
-      var b = Screen.PrimaryScreen.Bounds;
+      var b = alan.IsEmpty ? Screen.PrimaryScreen.Bounds : alan;
       return new Point(b.X + Int(a, "x", 0) * (b.Width - 1) / 1000, b.Y + Int(a, "y", 0) * (b.Height - 1) / 1000);
     }
     static object Nokta(Dictionary<string, object> a) {
@@ -180,7 +277,7 @@ namespace PetPi {
       string ad = "";
       int no = Int(a, "no", 0);
       try { ad = no > 0 ? son[no - 1].Current.Name : AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y)).Current.Name; } catch { }
-      var r = new Dictionary<string, object>(); r["px"] = p.X; r["py"] = p.Y; r["ad"] = ad;
+      var r = Bilgi(GetAncestor(WindowFromPoint(p), 2)); r["px"] = p.X; r["py"] = p.Y; r["ad"] = ad;
       return r;
     }
     static void Fare(uint bayrak, int veri) {

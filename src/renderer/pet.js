@@ -1,18 +1,21 @@
 /* global petpi, Character, Mikrofon, Konusma, Kulak, PetAd */
 const $ = id => document.getElementById(id), cv = $('tuval'), pet = new Character(cv), st = pet.state;
-let ayar = null, sonSes = false, gizle = 0, gorunur = true, sonId = null, mesgul = false, onayId = null, sira = 0;
+let ayar = null, sonSes = false, gizle = 0, gorunur = true, sonId = null, mesgul = false, onayId = null, sira = 0, durakla = false, bosta = false, onayAn = 0;
 
 function uygula(o) {
   ayar = o.ayarlar;
   pet.setLook(ayar.gorunum); pet.speed = ayar.canlilik.animasyonHizi; pet.stage = o.evre;
   const b = ayar.gorunum.boyut, k = Math.min(devicePixelRatio, ayar.dusukSistem ? 1.5 : 2);
   cv.style.width = 240 * b + 'px'; cv.style.height = 250 * b + 'px'; cv.width = Math.round(240 * b * k); cv.height = Math.round(250 * b * k);
-  Kulak.ayarla(ayar.ses.adiyla, ayar.ses.kapaliMikler);
+  document.body.classList.toggle('gizlilik', ayar.gizlilik); $('kulak').title = ayar.gizlilik ? 'Gizlilik modu açık' : 'Adını söylemeni bekliyor';
+  kulakAyarla();
 }
+const kulakAyarla = () => Kulak.ayarla(ayar.ses.adiyla && !ayar.gizlilik && !durakla, ayar.ses.kapaliMikler);
 // Boştayken yavaş, hareket ederken akıcı çizer; işlemciyi yormaz.
 function dongu() {
-  if (gorunur) pet.draw(performance.now());
-  setTimeout(dongu, !gorunur ? 1000 : pet.busy ? (ayar.dusukSistem ? 42 : 25) : st.uyuyor ? 200 : 83);
+  const ciz = gorunur && !durakla;
+  if (ciz) pet.draw(performance.now());
+  setTimeout(dongu, !ciz ? 1000 : pet.busy ? (ayar.dusukSistem ? 42 : 25) : bosta ? 330 : st.uyuyor ? 200 : 83);
 }
 
 // --- Balon ---
@@ -32,7 +35,7 @@ async function konus(o) {
   if (o.soru) yaziAc(true);
   if (ayar.ses.konussun && !o.sessiz && gorunur) {
     if (st.dinliyor) Mikrofon.kes();
-    await Konusma.soyle(o.metin, ayar.ses, t => petpi.cagir('seslendir', t), () => { if (no === sira) { st.konusuyor = true; clearTimeout(gizle); } });
+    await Konusma.soyle(o.metin, o.yerel ? { ...ayar.ses, motor: 'windows' } : ayar.ses, async t => o.yerel ? null : petpi.cagir('seslendir', t), () => { if (no === sira) { st.konusuyor = true; clearTimeout(gizle); } });
     if (no !== sira) return;
     st.konusuyor = false; soz.bitis = performance.now(); durum();
     if (!o.kalici) kapat(o.id ? 7000 : 3500);
@@ -115,9 +118,16 @@ petpi.dinle(o => ({
   adim: () => { if (!onayId) balon(o.metin, { adim: true, sure: mesgul ? 0 : 4000 }); },
   duydum: () => balon('“' + o.metin + '”', { adim: true }),
   balon: () => konus(o),
-  onay: () => { onayId = o.id; pet.play(['sasir']); balon(o.metin, { onay: true }); },
+  onay: () => { 
+    onayId = o.id; onayAn = performance.now(); pet.play(['sasir']);
+    const m = o.metin.replace(/[\u0000-\u0008\u000b-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u2069]/g, '').replace(/\s*\n\s*/g, '\n').replace(/[^\S\n]{3,}/g, ' … ');
+    balon(m, { onay: true });
+    $('uzun').hidden = $('yazi').scrollHeight <= $('yazi').clientHeight + 4;
+    $('evet').disabled = true; setTimeout(() => { $('evet').disabled = false; }, 600); // yanlışlıkla tıklanmasın
+  },
   onaybitti: () => { onayId = null; $('balon').hidden = true; },
   dinle: () => dinle(), yaz: () => yaziAc(), sus, ogren: ogret,
+  durakla: () => { durakla = o.acik; kulakAyarla(); }, bosta: () => { bosta = o.acik; },
   gorunur: () => { gorunur = o.acik; if (!gorunur) sus(); },
 }[o.tip]?.()));
 
@@ -145,7 +155,7 @@ addEventListener('contextmenu', e => { if (uzerinde(e.clientX, e.clientY) && e.t
 
 $('mik').onclick = dinle; $('yazac').onclick = () => ($('giris').hidden ? yaziAc() : yaziKapat()); $('menu').onclick = () => petpi.cagir('menu');
 $('dur').onclick = () => petpi.cagir('durdur');
-$('evet').onclick = () => petpi.cagir('onay', { id: onayId, evet: true }); $('hayir').onclick = () => petpi.cagir('onay', { id: onayId, evet: false });
+$('evet').onclick = () => performance.now() - onayAn > 550 && petpi.cagir('onay', { id: onayId, evet: true }); $('hayir').onclick = () => petpi.cagir('onay', { id: onayId, evet: false });
 const puanla = p => () => { petpi.cagir('puan', { id: sonId, puan: p }); $('puan').hidden = true; pet.play([p > 0 ? 'sevin' : 'egil']); };
 $('iyi').onclick = puanla(1); $('kotu').onclick = puanla(-1);
 $('metin').onfocus = () => petpi.cagir('odak', true);
@@ -154,3 +164,9 @@ $('metin').onkeydown = e => { if (e.key === 'Escape') yaziKapat(); };
 $('giris').onsubmit = e => { e.preventDefault(); const t = $('metin').value.trim(); if (!t) return; $('metin').value = ''; sonSes = false; petpi.cagir('mesaj', t); };
 
 petpi.cagir('pet-hazir').then(o => { uygula(o); dongu(); });
+navigator.getBattery?.().then(b => {
+  if (b.charging && b.chargingTime === 0 && b.level === 1 && b.dischargingTime === Infinity) { /* masaüstü olabilir: pil yok sayılır, değişirse bildirilir */ }
+  else bildirPil();
+  function bildirPil() { petpi.cagir('pil', { yuzde: b.level * 100, sarj: b.charging }); }
+  b.onlevelchange = b.onchargingchange = bildirPil;
+}).catch(() => {});

@@ -1,11 +1,12 @@
 <!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><title>PetPi karakteri</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-eval' blob:; worker-src blob:; connect-src petpi: data:; style-src 'self' file:; font-src 'self' file:; img-src data:; media-src blob: data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-eval' blob:; worker-src blob:; connect-src petpi: data:; style-src 'self' file:; font-src 'self' file:; img-src data:; media-src blob: data:; form-action 'none'; base-uri 'none'">
 <link rel="stylesheet" href="ortak.css"><link rel="stylesheet" href="pet.css"></head>
 <body>
 <div id="alan">
   <section id="balon" class="ui" hidden aria-live="polite">
     <p id="yazi"></p>
+    <small id="uzun" hidden>Yazı uzun, izin vermeden önce kaydırıp hepsini oku.</small>
     <div id="onay" hidden><button id="evet" class="ana">Evet, yap</button><button id="hayir">Hayır</button></div>
     <div id="puan" hidden><button id="iyi" title="İyi cevap">İyi</button><button id="kotu" title="Kötü cevap">Olmadı</button></div>
   </section>

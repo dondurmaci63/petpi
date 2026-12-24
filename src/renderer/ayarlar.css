@@ -34,6 +34,8 @@ input[type=text], input[type=password], select { border: 1.5px solid var(--cizgi
 input[type=range] { width: 100%; max-width: 300px; accent-color: var(--yesil); } input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--yesil); flex: none; margin: 1px 0 0; }
 .onay { display: flex; gap: 11px; align-items: flex-start; padding: 8px 0; max-width: 640px; cursor: pointer; } .onay small { display: block; color: var(--soluk); }
 .yan { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+textarea { border: 1.5px solid var(--cizgi); border-radius: 10px; background: var(--beyaz); padding: 7px 11px; width: 100%; max-width: 480px; font: inherit; resize: vertical; }
+.bitti { text-decoration: line-through; color: var(--soluk); } li small { display: block; color: var(--soluk); overflow-wrap: anywhere; } .gunluk { max-height: 260px; overflow-y: auto; } .gunluk li > small { flex: none; }
 ul { list-style: none; margin: 8px 0; padding: 0; max-width: 680px; } li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--cizgi); } li > span { overflow-wrap: anywhere; } .satir div > small { display: block; margin-top: 5px; } li small { color: var(--soluk); display: block; } li button { padding: 3px 11px; font-size: 13px; }
 .uyari { background: #fff1cc; border-radius: 12px; padding: 12px 15px; max-width: 680px; margin: 12px 0; } ol { padding-left: 20px; max-width: 64ch; }
 .adimlar { min-height: 42px; border: 1.5px dashed var(--cizgi); border-radius: 12px; padding: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; max-width: 680px; }

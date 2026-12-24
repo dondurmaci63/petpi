@@ -6,7 +6,7 @@ test('beyin: araç kullanır, öğrenir, yedek modele geçer, durur', async t =>
   await new Promise(r => srv.listen(0, '127.0.0.1', r)); t.after(() => { srv.closeAllConnections(); srv.close(); });
   process.env.PETPI_API = `http://127.0.0.1:${srv.address().port}`;
   const { Brain, explain } = require('../src/main/brain'), { Store } = require('../src/main/store'), { Life } = require('../src/main/life'), { Tools } = require('../src/main/tools');
-  const store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'petpi-'))), life = new Life(store), adimlar = [];
+  const store = new Store(fs.mkdtempSync(path.join(os.tmpdir(), 'petpi-'))), life = new Life(store), adimlar = []; store.updateSettings({ ekran: 'acik' });
   const tools = new Tools({ store, helper: { call: async k => k === 'ekran' ? { jpeg: 'AAAA' } : { baslik: 'Ayarlar', ogeler: [] } }, confirm: async () => false, reward: f => store.addFact(f), hideFromCapture() {}, passThrough() {}, ownWindows: () => [], settingsWindow: () => null });
   const beyin = new Brain({ store, getKey: () => 'gizli', tools, life, onStep: a => adimlar.push(a) }), yanit = p => [200, { candidates: [{ content: { role: 'model', parts: p } }] }], sig = () => new AbortController().signal;
   let n = 0;

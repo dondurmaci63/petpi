@@ -8,7 +8,7 @@ const kar = new Character($('#onizleme')); kar.stage = 4;
 function h(tag, props, ...ic) {
   const [ad, ...sinif] = tag.split('.'), e = document.createElement(ad);
   if (sinif.length) e.className = sinif.join(' ');
-  for (const k in props) k.startsWith('aria') || k === 'role' ? e.setAttribute(k, props[k]) : (e[k] = props[k]);
+  for (const k in props) k.startsWith('aria') || k === 'role' ? e.setAttribute(k.replace(/^aria(?=[A-Z])/, 'aria-').toLowerCase(), props[k]) : (e[k] = props[k]);
   e.append(...ic.flat().filter(x => x !== null && x !== undefined && x !== false)); return e;
 }
 let bt;
@@ -101,16 +101,57 @@ const SEKME = {
       h('h2', {}, 'Veri klasörü'), h('p', {}, 'Her şey bilgisayarında, bu klasörde durur: ', h('code', {}, D.klasor)), h('p.soluk', {}, `Kendi veri setinde ${D.ornekSayisi} konuşma örneği var. Cevaplarına “İyi” ya da “Olmadı” dedikçe buna göre öğrenir.`), h('button', { type: 'button', onclick: () => cagir('klasor-ac') }, 'Klasörü aç'),
     ];
   }],
+  asistan: ['Asistan', () => {
+    const as = A.asistan, guncelle = d => { D = d; ciz(); };
+    const yeni = h('input', { type: 'text', maxLength: 200, placeholder: 'Örneğin: Faturayı öde' }), ad = h('input', { type: 'text', maxLength: 40, placeholder: 'Ad: çalışma', ariaLabel: 'Rutin adı' }), hedef = h('input', { type: 'text', maxLength: 400, placeholder: 'chrome, spotify, youtube.com', ariaLabel: 'Açılacaklar' });
+    return [
+      h('h2', {}, 'Günün'), satir('Şehrin', h('input', { type: 'text', maxLength: 60, value: as.sehir, placeholder: 'Örneğin: İzmir', oninput: e => alt('asistan', { sehir: e.target.value }) }), 'Hava durumu için. Yalnızca şehir adı hava servisine (Open-Meteo) gider'),
+      kutu('Sabah özeti', 'Günün ilk açılışında tarih, hava, hatırlatıcılar ve işlerini söyler.', as.sabah, v => alt('asistan', { sabah: v })),
+      satir('Mola hatırlat', secenek({ 0: 'Kapalı', 30: '30 dk', 45: '45 dk', 60: '1 saat', 90: '1,5 saat' }, as.mola, v => alt('asistan', { mola: Number(v) })), 'Aralıksız çalışınca haber verir'),
+      h('h2', {}, 'Yapılacaklar'),
+      h('form.yan', { onsubmit: async e => { e.preventDefault(); if (yeni.value.trim()) guncelle(await cagir('is-ekle', yeni.value)); } }, yeni, h('button', {}, 'Ekle')),
+      D.yapilacaklar.length ? h('ul', {}, D.yapilacaklar.map(t => h('li', {}, h('span' + (t.bitti ? '.bitti' : ''), {}, t.metin), h('div.yan', {}, !t.bitti && h('button', { type: 'button', onclick: async () => guncelle(await cagir('is-bitir', t.id)) }, 'Bitti'), h('button', { type: 'button', onclick: async () => guncelle(await cagir('is-sil', t.id)) }, 'Sil'))))) : h('p.soluk', { style: 'margin-top:12px' }, 'Listen boş. “Listeme süt al ekle” diyerek de ekleyebilirsin.'),
+      h('h2', {}, 'Hatırlatıcılar'),
+      D.hatirlaticilar.length ? h('ul', {}, D.hatirlaticilar.map(t => h('li', {}, h('span', {}, t.metin, h('small', {}, t.yazi)), h('button', { type: 'button', onclick: async () => guncelle(await cagir('hatirlatici-sil', t.id)) }, 'Sil')))) : h('p.soluk', {}, '“Yarın 9’da toplantıyı hatırlat” ya da “her gün 22’de ilacımı hatırlat” de.'),
+      h('h2', {}, 'Rutinler'), h('p.soluk', {}, 'Tek sözle birkaç uygulama ve siteyi birlikte açar. Söylemen yeterli: “çalışma rutinini başlat”.'),
+      as.rutinler.length > 0 && h('ul', {}, as.rutinler.map((t, i) => h('li', {}, h('span', {}, h('b', {}, t.ad), h('small', {}, t.hedefler.join(', '))), h('button', { type: 'button', onclick: () => { alt('asistan', { rutinler: A.asistan.rutinler.filter((_, j) => j !== i) }); ciz(); } }, 'Sil')))),
+      h('form.yan', { onsubmit: e => {
+        e.preventDefault(); const isim = ad.value.trim(), hedefler = hedef.value.split(',').map(x => x.trim()).filter(Boolean).slice(0, 8);
+        if (!PetMoves.normalize(isim) || !hedefler.length) return bildir('Bir ad ve açılacak en az bir şey yaz.', true);
+        if (A.asistan.rutinler.length >= 20) return bildir('En çok 20 rutin olabilir.', true);
+        if (A.asistan.rutinler.some(t => PetMoves.normalize(t.ad) === PetMoves.normalize(isim))) return bildir('Bu adda bir rutin zaten var.', true);
+        alt('asistan', { rutinler: [...A.asistan.rutinler, { ad: isim, hedefler }] }); ciz(); bildir(`“${isim}” rutini hazır`);
+      } }, ad, hedef, h('button', {}, 'Ekle')),
+      h('h2', {}, 'Neler diyebilirsin?'), h('ul', {}, [['Hava nasıl? Yarın hava nasıl?', 'Hava durumu'], ['25 dakika odaklan', 'Süre bitene kadar seni rahatsız etmez'], ['Seçili yazıyı oku', 'Seçtiğin yazıyı sesli okur'], ['Sonraki şarkı, müziği durdur', 'Müziği yönetir'], ['450’nin yüzde 20’si kaç?', 'Hesap yapar'], ['Bilgisayarın durumu nasıl?', 'Bellek, disk ve pil'], ['Zar at, yazı tura, taş kağıt makas', 'Oyun oynar'], ['Bilgisayarı kilitle', 'Ekranı kilitler']].map(([a, b]) => h('li', {}, h('b', {}, a), h('span', {}, b)))),
+    ];
+  }],
   izin: ['İzinler', () => [
+    h('h2', {}, 'Ekranını okuma'),
+    kutu('Gizlilik modu', 'Açıkken seni sürekli dinlemez, ekranına ve kopyaladığın yazıya bakmaz, fare ve klavyeyi kullanmaz. Ctrl+Alt+G ile de açıp kapatırsın.', A.gizlilik, v => { kaydet({ gizlilik: v }); ciz(); }),
+    satir('Ekranımı okusun mu?', secenek({ kapali: 'Hiç', sor: 'Her iş için sor', acik: 'Ben isteyince sormadan' }, A.ekran, v => kaydet({ ekran: v })), 'Kendiliğinden bakmaz, yalnızca bir iş istediğinde'),
+    A.ekran !== 'kapali' && satir('Neyi görsün?', secenek({ tum: 'Tüm ekran', pencere: 'Yalnızca öndeki pencere' }, A.ekranAlan, v => kaydet({ ekranAlan: v }))),
+    satir('Gizli pencereler', h('textarea', { rows: 4, value: A.gizliPencereler.join(', '), ariaLabel: 'Gizli pencereler', onchange: e => { const l = [...new Set(e.target.value.split(/[,\n]/).map(x => x.trim()).filter(x => x.length > 1))].slice(0, 100); kaydet({ gizliPencereler: l }); e.target.value = l.join(', '); } }), 'Başlığında bu sözler geçen pencereleri siyah görür, yazılarını okuyamaz. Virgülle ayır'),
     h('h2', {}, 'Bilgisayarını ne kadar kullanabilsin?'),
     [['dikkatli', 'Dikkatli', 'Fareyi ve klavyeyi kullanmadan önce her iş için bir kez sorar.'], ['normal', 'Normal', 'Ayar değiştirme, uygulama açma ve tıklamayı kendisi yapar. Komut çalıştırma ve dosya değiştirmede sorar.'], ['serbest', 'Serbest', 'Basit komutları ve yeni dosyaları da sormadan yapar.']].map(([id, ad, not]) => h('label.onay', {}, h('input', { type: 'radio', name: 'izin', checked: A.izin === id, onchange: () => kaydet({ izin: id }) }), h('span', {}, h('b', {}, ad), h('small', {}, not)))),
     h('div.uyari', {}, 'Hangi seviyeyi seçersen seç silme, ödeme, mesaj gönderme ve riskli komutlardan önce sana sorması istenir. Yapay zekâ yine de hata yapabilir, önemli işlerde ekrana göz at. ', h('b', {}, 'Ctrl+Alt+S'), ' her şeyi anında durdurur.'),
+    h('h2', {}, 'Neler yaptı?'), h('p.soluk', {}, 'Bilgisayarında yaptığı işlerin günlüğü. Yalnızca bu bilgisayarda durur.'),
+    D.islemler.length ? h('ul.gunluk', {}, [...D.islemler].reverse().map(t => h('li', {}, h('span', {}, ARAC[t.arac] || t.arac, h('small', {}, t.ozet)), h('small', {}, `${new Date(t.zaman).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${t.sonuc}`)))) : h('p.soluk', {}, 'Henüz bir işlem yok.'),
+    h('div.yan', {}, D.islemler.length > 0 && h('button', { type: 'button', onclick: async () => { D = await cagir('gunluk-sil'); ciz(); } }, 'Günlüğü sil'), sohbetSil()),
     h('h2', {}, 'Uygulama'), kutu('Bilgisayar açılınca ekrana gelsin', '', A.bilgisayarlaAcil, v => kaydet({ bilgisayarlaAcil: v })),
     kutu('Düşük sistem modu', 'Daha az kare çizer ve ekran kartını kullanmaz. Değişiklik uygulamayı kapatıp açınca tamamlanır.', A.dusukSistem, v => kaydet({ dusukSistem: v })),
-    h('h2', {}, 'Kısayollar'), h('ul', {}, [['Ctrl+Alt+Boşluk', 'Sesli konuşmaya başla'], ['Ctrl+Alt+S', 'Yaptığı işi ve konuşmayı durdur'], ['Tıkla', 'Sev'], ['Çift tıkla', 'Konuş'], ['Basılı tut', 'Taşı'], ['Sağ tıkla', 'Menü']].map(([a, b]) => h('li', {}, h('b', {}, a), h('span', {}, b)))),
+    h('h2', {}, 'Kısayollar'), h('ul', {}, [['Ctrl+Alt+Boşluk', 'Sesli konuşmaya başla'], ['Ctrl+Alt+S', 'Yaptığı işi ve konuşmayı durdur'], ['Ctrl+Alt+G', 'Gizlilik modunu aç ya da kapat'], ['Tıkla', 'Sev'], ['Çift tıkla', 'Konuş'], ['Basılı tut', 'Taşı'], ['Sağ tıkla', 'Menü']].map(([a, b]) => h('li', {}, h('b', {}, a), h('span', {}, b)))),
     h('p.soluk', {}, 'PetPi ' + D.surum + '. Güncellemede ayarların, hafızan ve sohbetlerin korunur, öncesinde yedekleri alınır.'),
   ]],
 };
+const ARAC = { ekrana_bak: 'Ekrana baktı', ekran_yazisi: 'Ekrandaki yazıyı okudu', tikla: 'Tıkladı', yaz: 'Yazı yazdı', tus: 'Tuşa bastı', kaydir: 'Sayfayı kaydırdı', windows_ayari_ac: 'Ayar açtı', uygulama_ac: 'Uygulama açtı', site_ac: 'Site açtı', internette_ara: 'İnternette aradı', sayfa_oku: 'Sayfa okudu', komut_calistir: 'Komut çalıştırdı', dosya_yaz: 'Dosya yazdı', dosya_oku: 'Dosya okudu', dosya_sil: 'Dosya sildi', klasor_listele: 'Klasöre baktı', hatirla: 'Bilgi öğrendi', beceri_ogren: 'Beceri öğrendi', hatirlatici_kur: 'Hatırlatıcı kurdu', hava: 'Havaya baktı', pano_oku: 'Kopyalanan yazıyı okudu', pano_yaz: 'Panoya yazdı', bilgisayar_durumu: 'Bilgisayarın durumuna baktı', yapilacaklar: 'Yapılacaklara baktı', bilgisayari_kilitle: 'Bilgisayarı kilitledi', odak: 'Odak süresi', bekle: 'Bekledi', not_al: 'Not aldı', hatirlatici_listele: 'Hatırlatıcılara baktı', hatirlatici_iptal: 'Hatırlatıcıyı iptal etti', hareket_yap: 'Hareket yaptı', onay_iste: 'Onay istedi' };
+// Geri alınamaz: ikinci tıklamada siler
+function sohbetSil() {
+  const b = h('button', { type: 'button', onclick: async () => {
+    if (!b.dataset.emin) { b.dataset.emin = 1; b.textContent = 'Emin misin? Silmek için yine bas'; setTimeout(() => { delete b.dataset.emin; b.textContent = 'Sohbet geçmişini sil'; }, 5000); return; }
+    D = await cagir('sohbet-sil'); ciz(); bildir('Sohbet geçmişi silindi.');
+  } }, 'Sohbet geçmişini sil');
+  return b;
+}
 function rastgele() {
   const r = o => { const k = Object.keys(o); return k[Math.floor(Math.random() * k.length)]; }, g = preset(r(SPECIES)), renk = () => '#' + [0, 0, 0].map(() => (70 + Math.floor(Math.random() * 180)).toString(16)).join('');
   for (const k of ['aksesuar', 'aura', 'kanat', 'kuyruk']) if (Math.random() < .6) g[k] = r(PARTS[k].sec);
@@ -120,7 +161,7 @@ function rastgele() {
 let onceki;
 function ciz() {
   const ic = $('#icerik'), y = onceki === sekme ? ic.scrollTop : 0; onceki = sekme;
-  $('#sekmeler').replaceChildren(...Object.entries(SEKME).map(([k, [ad]]) => h('button', { type: 'button', role: 'tab', ariaSelected: String(k === sekme), 'aria-selected': String(k === sekme), onclick: () => { sekme = k; k === 'hafiza' ? yukle() : ciz(); } }, ad)));
+  $('#sekmeler').replaceChildren(...Object.entries(SEKME).map(([k, [ad]]) => h('button', { type: 'button', role: 'tab', ariaSelected: String(k === sekme), onclick: () => { sekme = k; ['hafiza', 'asistan', 'izin'].includes(k) ? yukle() : ciz(); } }, ad)));
   ic.replaceChildren(...SEKME[sekme][1]().flat(3).filter(Boolean)); ic.scrollTop = y;
   yan();
 }
@@ -144,5 +185,6 @@ $('#guncelle').onclick = async e => {
   b.disabled = false;
 };
 cagir('guncelleme-denetle').then(s => { if (s && !$('#guncelle').disabled) { $('#guncelle').textContent = `Güncelle: ${s} çıktı`; $('#guncelle').classList.add('yeni'); } });
-petpi.dinle(async o => { if (o.tip === 'guncelleme') $('#guncelle').textContent = `İndiriliyor %${o.yuzde}`; if (o.tip === 'durum') { const d = await petpi.cagir('ayar-getir'); D.durum = d.durum; D.calisiyor = d.calisiyor; yan(); } });
+petpi.dinle(async o => { if (o.tip === 'guncelleme') $('#guncelle').textContent = `İndiriliyor %${o.yuzde}`; if (o.tip === 'durum') { const d = await petpi.cagir('ayar-getir'); D.durum = d.durum; D.calisiyor = d.calisiyor; yan();
+  if (A.gizlilik !== d.ayarlar.gizlilik && bekleyen.gizlilik === undefined) { A.gizlilik = d.ayarlar.gizlilik; if (sekme === 'izin') ciz(); } } });
 yukle().then(() => { $('#petAdi').value = A.petAdi; kar.setLook(A.gorunum); kar.speed = A.canlilik.animasyonHizi; (function d() { if (!document.hidden) kar.draw(performance.now()); setTimeout(d, kar.busy ? 33 : 80); })(); });

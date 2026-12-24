@@ -4,6 +4,8 @@ html, body { height: 100%; overflow: hidden; background: transparent; user-selec
 #kulak { position: absolute; right: 50%; bottom: 46px; width: 9px; height: 9px; margin-right: -88px; border-radius: 50%; background: #3fae6a; border: 2px solid var(--yazi); opacity: 0; pointer-events: none; }
 body.kulak #kulak { opacity: .75; }
 body.duydu #kulak { opacity: 1; background: var(--sari); transform: scale(1.7); }
+body.gizlilik #kulak { opacity: 1; background: var(--kirmizi); }
+#uzun { color: var(--kirmizi); font-weight: 700; margin-top: 4px; }
 #balon { background: var(--beyaz); border: 2px solid var(--yazi); border-radius: 18px; padding: 9px 14px; max-width: 296px; position: relative; margin-bottom: 8px; min-height: 0; display: flex; flex-direction: column; }
 #balon::after { content: ''; position: absolute; left: 50%; bottom: -9px; width: 14px; height: 14px; background: var(--beyaz); border: solid var(--yazi); border-width: 0 2px 2px 0; transform: translateX(-50%) rotate(45deg); }
 #yazi { margin: 0; overflow-y: auto; max-height: 150px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }

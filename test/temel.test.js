@@ -43,7 +43,7 @@ test('izin verilmezse iş yapılmaz, dikkatli seviyede fare bir kez sorulur', as
   const t = new Tools({ store: s, helper: { call: async (k, a) => { calls.push(k); return k === 'nokta' ? { px: 1, py: 1, ad: 'Ekran' } : {}; } }, confirm: async x => { sorular.push(x); return cevap; }, ownWindows: () => [], settingsWindow: () => null, passThrough() {}, hideFromCapture() {} });
   const ctx = {}; await assert.rejects(t.run('tikla', { no: 1 }, ctx), /izin/); assert(!calls.includes('tikla'));
   cevap = true; await t.run('tikla', { no: 1 }, ctx); await t.run('tikla', { no: 1 }, ctx); assert.equal(sorular.length, 2); assert.equal(calls.filter(c => c === 'tikla').length, 2);
-  const f = path.join(s.dir, 'deneme.txt'); await t.run('dosya_yaz', { yol: f, icerik: 'a' }, ctx); assert.equal(fs.readFileSync(f, 'utf8'), 'a');
+  const f = path.join(s.dir, 'dosyalar', 'deneme.txt'); await t.run('dosya_yaz', { yol: f, icerik: 'a' }, ctx); assert.equal(fs.readFileSync(f, 'utf8'), 'a');
   cevap = false; await assert.rejects(t.run('dosya_yaz', { yol: f, icerik: 'b' }, ctx)); assert.equal(fs.readFileSync(f, 'utf8'), 'a'); await assert.rejects(t.run('constructor', {}, ctx));
 });
 test('her aracın bir işlevi var', () => { for (const d of DECLARATIONS) assert.equal(typeof Tools.prototype['_' + d.name], 'function', d.name); });
@@ -69,4 +69,31 @@ test('adıyla seslenince anlar, sıradan konuşmada susar', () => {
   ]) assert.equal(cagri(s, ad, d || D)?.komut, komut, s);
   for (const s of ['bugün hava çok güzel dışarı çıkalım mı', 'yarınki parti çok kalabalık olacak', 'katı yumurta yedim batı tarafına yürüdük', 'hatice abla hattı kapattı sonra yatıp buydu', '', '[unk]']) assert.equal(cagri(s, 'Pati', D), null, s);
   assert.equal(sade('hey fatih'), 'fatih'); assert.equal(sade('evet'), ''); assert.equal(sade('bugün hava çok güzel'), '');
+});
+
+test('güvenlik kuralları', async () => {
+  const g = require('../src/main/guvenlik'), { ayarDenetle } = require('../src/main/denetle'), a = structuredClone(require('../src/main/store').DEFAULTS.ayarlar);
+  assert(g.isHidden({ baslik: 'Ziraat BANKASI - Chrome' }, a.gizliPencereler)); assert(!g.isHidden({ baslik: 'Belge - Word' }, a.gizliPencereler));
+  assert(g.asksScreen('ekranımda ne yazıyor')); assert(!g.asksScreen('bana şiir oku'));
+  assert(g.isLocalHost('127.0.0.1')); assert(g.isLocalHost('192.168.1.1')); assert(!g.isLocalHost('example.com'));
+  const y = ayarDenetle({ izin: 'hepsi', ekran: 'kapali', gorunum: { ...a.gorunum, boyut: 99, resim: 'C:/x.png' }, anahtarSifreli: 'x', zzz: 1 }, a);
+  assert.equal(y.izin, a.izin); assert.equal(y.ekran, 'kapali'); assert.equal(y.gorunum.boyut, 1.6); assert.equal(y.gorunum.resim, a.gorunum.resim); assert(!('zzz' in y) && !('anahtarSifreli' in y));
+});
+test('ekran izni ve gizlilik modu araçları durdurur', async () => {
+  const s = new Store(tmp()), cagrilan = []; let sorulan = 0;
+  const t = new Tools({ store: s, helper: { call: async k => { cagrilan.push(k); return { jpeg: 'AAAA', metin: 'x', ogeler: [] }; } }, confirm: async () => { sorulan++; return false; }, ownWindows: () => [], settingsWindow: () => null, passThrough() {}, hideFromCapture() {}, ek: { pano: () => 'gizli' } });
+  await assert.rejects(t.run('ekrana_bak', {}, {})); assert.equal(sorulan, 1);
+  s.updateSettings({ ekran: 'kapali' }); await assert.rejects(t.run('ekran_yazisi', {}, {}));
+  s.updateSettings({ ekran: 'acik', gizlilik: true }); for (const k of ['ekrana_bak', 'ekran_yazisi', 'pano_oku']) await assert.rejects(t.run(k, {}, { metin: 'ekranıma bak' }), k);
+  assert.equal(sorulan, 1); assert(!cagrilan.some(k => ['ekran', 'yazi', 'ogeler'].includes(k))); assert(s.islemler.length >= 5);
+});
+test('yeni yerel komutlar', () => {
+  const { parse } = require('../src/main/local'), { sayiYaz, tkm, EL } = require('../src/main/ekler'), a = structuredClone(require('../src/main/store').DEFAULTS.ayarlar), now = new Date(2026, 11, 25, 13, 0).getTime();
+  a.asistan.rutinler = [{ ad: 'Çalışma', hedefler: ['youtube'] }]; const p = (x, o) => parse(x, a, { now, ...o });
+  const saat = x => new Date(p(x).zaman).toLocaleString('sv-SE').slice(0, 16);
+  assert.equal(saat("Yarın 9’da toplantıyı hatırlat"), '2026-12-26 09:00'); assert.equal(saat("her gün 22'de ilacımı hatırlat"), '2026-12-25 22:00'); assert.equal(p("her gün 22'de ilacımı hatırlat").tekrar, 'gun'); assert.equal(saat("saat 3'te ilacı hatırlat"), '2026-12-25 15:00');
+  assert.equal(p('10 dakika sonra çayı hatırlat').ms, 600e3); assert.deepEqual(p('listeme süt al ekle'), { tur: 'isEkle', metin: 'süt al' }); assert.equal(p('25 dakika odaklan').dakika, 25); assert.equal(p('odağı bitir').dakika, 0);
+  assert.equal(sayiYaz(p('450’nin yüzde 20’si kaç?').sonuc), '90'); assert.equal(p('çalışma rutinini başlat').tur, 'rutin'); assert.equal(p('taş', { oyun: true }).tur, 'el'); assert.equal(p('taş'), null); assert.equal(p('yarın İzmir’de hava nasıl olur acaba')?.tur, undefined);
+  assert(EL.includes(tkm('taş').el));
+  for (const [x, t] of [['seçili yazıyı oku', 'secili'], ['müziği durdur', 'medya'], ['hava nasıl?', 'hava'], ['zar at', 'zar'], ['bilgisayarı kilitle', 'kilitle'], ['günümü özetle', 'ozet'], ['bilgisayarın durumu nasıl?', 'pc'], ['gizlilik modunu aç', 'gizlilik']]) assert.equal(p(x)?.tur, t, x);
 });

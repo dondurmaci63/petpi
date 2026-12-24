@@ -1,7 +1,9 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, shell, safeStorage, globalShortcut, dialog, nativeImage, session, powerMonitor, protocol } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, shell, safeStorage, globalShortcut, dialog, nativeImage, session, powerMonitor, protocol, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { randomUUID } = require('crypto');
+const { spawn } = require('child_process');
 const { Store } = require('./store');
 const { Life } = require('./life');
 const { Helper } = require('./helper');
@@ -9,6 +11,9 @@ const { Tools } = require('./tools');
 const { Brain, explain } = require('./brain');
 const { Updater } = require('./update');
 const local = require('./local');
+const ekler = require('./ekler');
+const { ayarDenetle } = require('./denetle');
+const { BIN } = require('./guvenlik');
 const { normalize, resolve: resolveMove } = require('../shared/moves');
 const PetAd = require('../shared/ad');
 
@@ -27,6 +32,8 @@ const life = new Life(store);
 const helper = new Helper(app.isPackaged ? path.join(process.resourcesPath, 'yardimci', 'yardimci.ps1') : path.join(__dirname, '..', 'yardimci', 'yardimci.ps1'));
 const icon = () => nativeImage.createFromPath(path.join(__dirname, '..', '..', 'build', 'icon.png'));
 let settings = null, pet = null, tray = null, sleeping = false, busy = null, lastTalk = Date.now(), lastPet = 0, asking = null, forcePass = false, ignoring = false, drag = null, walk = null, nextIdle = Date.now() + 40e3, visible = true, mikler = [];
+let pil = null, pilUyarildi = false, odakta = null, oyunBitis = 0, bosta = false, aktifBasi = Date.now(), sonAtis = Date.now();
+const durakli = { kilit: false, uyku: false };
 
 function getKey() {
   const v = store.ayarlar.anahtarSifreli;
@@ -70,9 +77,10 @@ function startPet() {
   menu();
   globalShortcut.register('Control+Alt+Space', () => { showPet(true); say({ tip: 'dinle' }); });
   globalShortcut.register('Control+Alt+S', stopAll);
+  globalShortcut.register('Control+Alt+G', () => { setGizlilik(!store.ayarlar.gizlilik); if (store.ayarlar.gizlilik) stopAll(); });
 }
 function stopPet() {
-  stopAll(); clearInterval(walk); walk = null; clearInterval(drag); drag = null;
+  stopAll(); clearInterval(walk); walk = null; clearInterval(drag); drag = null; clearTimeout(odakta?.t); odakta = null; bosta = false; pil = null;
   globalShortcut.unregisterAll();
   tray?.destroy(); tray = null;
   pet?.destroy(); pet = null; helper.stop();
@@ -89,8 +97,11 @@ function petMenu() {
     { label: `${a.petAdi} ile konuş`, accelerator: 'Ctrl+Alt+Space', registerAccelerator: false, click: () => { showPet(true); say({ tip: 'dinle' }); } },
     { label: 'Yazarak sohbet et', click: () => { showPet(true); say({ tip: 'yaz' }); } },
     { label: 'Adını söyleyince cevap versin', type: 'checkbox', checked: a.ses.adiyla, click: () => { store.updateSettings({ ses: { ...a.ses, adiyla: !a.ses.adiyla } }); say({ tip: 'ayar', ...petState() }); tellSettings({ tip: 'durum' }); menu(); } },
-    { label: 'Adını sesinden öğret', enabled: a.ses.adiyla, click: ogret },
+    { label: 'Adını sesinden öğret', enabled: a.ses.adiyla && !a.gizlilik, click: ogret },
+    { label: 'Gizlilik modu (dinlemez, ekrana bakmaz)', type: 'checkbox', checked: a.gizlilik, accelerator: 'Ctrl+Alt+G', registerAccelerator: false, click: () => { setGizlilik(!a.gizlilik); if (!a.gizlilik) stopAll(); } },
     { type: 'separator' },
+    { label: 'Günümü özetle', click: () => ozet().then(m => speak(m)) },
+    { label: odakta ? 'Odaklanmayı bitir' : '25 dakika odaklan', click: () => speak(odakla(odakta ? 0 : 25)) },
     { label: 'Yemek ver', click: feed }, { label: sleeping ? 'Uyandır' : 'Uyut', click: () => setSleep(!sleeping) },
     { label: 'Animasyonlar', submenu: [...a.animasyonlar.map(x => ({ label: x.ad, click: () => animate(x.adimlar) })), { type: 'separator' }, ...Object.entries(require('../shared/moves').MOVES).map(([id, m]) => ({ label: m.ad, click: () => animate([id]) }))] },
     { type: 'separator' },
@@ -102,6 +113,18 @@ function petMenu() {
 }
 function menu() { if (!tray) return; tray.setToolTip(`${store.ayarlar.petAdi} · PetPi`); tray.setContextMenu(petMenu()); }
 
+function setGizlilik(on) {
+  store.updateSettings({ gizlilik: !!on });
+  say({ tip: 'ayar', ...petState() }); tellSettings({ tip: 'durum' }); menu();
+  if (pet) say({ tip: 'adim', metin: on ? 'Gizlilik modu açık: dinlemiyorum, ekranına bakmıyorum.' : 'Gizlilik modu kapandı.' });
+}
+// Bilgisayar kilitliyken ya da uykudayken ne dinler ne çizer; yarım iş de sürmez.
+function durakla(neden, on) {
+  durakli[neden] = on;
+  const acik = durakli.kilit || durakli.uyku;
+  if (acik) { stopAll(); clearInterval(walk); walk = null; say({ tip: 'yuru', acik: false }); } else aktifBasi = Date.now();
+  say({ tip: 'durakla', acik });
+}
 function ogret() { setSleep(false); showPet(true); say({ tip: 'ogren' }); }
 
 // --- Karakter davranışları ---
@@ -123,7 +146,7 @@ function confirm(text, signal) {
   if (!pet) return Promise.resolve(false);
   showPet(true);
   return new Promise(res => {
-    const id = Math.random().toString(36).slice(2);
+    const id = randomUUID();
     const done = ok => { if (asking !== done) return; asking = null; clearTimeout(t); say({ tip: 'onaybitti' }); res(ok); };
     const t = setTimeout(() => done(false), 60000);
     done.id = id; asking = done;
@@ -152,10 +175,47 @@ const tools = new Tools({
   settingsWindow: () => settings && settings.isVisible() && !settings.isMinimized() ? settings : null,
   passThrough: on => { forcePass = on; mouse(ignoring); },
   hideFromCapture: on => { pet?.setContentProtection(on); },
+  ek: {
+    hava: (sehir, gun, signal) => ekler.hava(sehir || store.ayarlar.asistan.sehir, gun, signal),
+    durum: () => ekler.durum(pil),
+    odak: dk => odakla(dk),
+    kilitle, pano: metin => (metin === undefined ? clipboard.readText() : clipboard.writeText(metin)),
+  },
   reward: fact => { const ok = store.addFact(fact); if (ok) xp(3); return ok; },
 });
-const STEP = { uygulama_ac: 'Uygulamayı açıyorum', site_ac: 'Siteyi açıyorum', windows_ayari_ac: 'Ayarı açıyorum', ekrana_bak: 'Ekrana bakıyorum', tikla: 'Tıklıyorum', yaz: 'Yazıyorum', tus: 'Tuşa basıyorum', kaydir: 'Kaydırıyorum', bekle: 'Bekliyorum', internette_ara: 'İnternette arıyorum', sayfa_oku: 'Sayfayı okuyorum', klasor_listele: 'Klasöre bakıyorum', dosya_oku: 'Dosyayı okuyorum', dosya_yaz: 'Dosyayı yazıyorum', komut_calistir: 'Komutu çalıştırıyorum', beceri_ogren: 'Bunu öğreniyorum' };
+const STEP = { uygulama_ac: 'Uygulamayı açıyorum', site_ac: 'Siteyi açıyorum', windows_ayari_ac: 'Ayarı açıyorum', ekrana_bak: 'Ekrana bakıyorum', tikla: 'Tıklıyorum', yaz: 'Yazıyorum', tus: 'Tuşa basıyorum', kaydir: 'Kaydırıyorum', bekle: 'Bekliyorum', internette_ara: 'İnternette arıyorum', sayfa_oku: 'Sayfayı okuyorum', klasor_listele: 'Klasöre bakıyorum', dosya_oku: 'Dosyayı okuyorum', dosya_yaz: 'Dosyayı yazıyorum', komut_calistir: 'Komutu çalıştırıyorum', beceri_ogren: 'Bunu öğreniyorum', ekran_yazisi: 'Yazıyı okuyorum', hava: 'Havaya bakıyorum', hatirlatici_kur: 'Hatırlatıcı kuruyorum', bilgisayar_durumu: 'Bilgisayarına bakıyorum', pano_oku: 'Kopyaladığın yazıya bakıyorum' };
 const brain = new Brain({ store, life, tools, getKey, onStep: n => { if (STEP[n]) say({ tip: 'adim', metin: STEP[n] + '…' }); } });
+
+// --- Asistan işleri ---
+function kilitle() { spawn(BIN.rundll32, ['user32.dll,LockWorkStation'], { windowsHide: true }).on('error', e => console.error('kilit:', e.message)); return 'Bilgisayarı kilitliyorum.'; }
+function odakla(dk) {
+  const vardi = !!odakta;
+  clearTimeout(odakta?.t); odakta = null;
+  if (dk > 0) {
+    dk = Math.min(180, dk);
+    odakta = { t: setTimeout(() => { odakta = null; aktifBasi = Date.now(); menu(); showPet(true); animate(['sevin', 'dans']); speak(`${dk} dakika doldu, harikasın! Biraz mola ver.`, { kalici: true }); xp(4); }, dk * 60e3) };
+  }
+  menu();
+  return dk > 0 ? `${dk} dakika odaklanıyoruz. Bitene kadar seni rahatsız etmem.` : vardi ? 'Odaklanmayı bitirdim.' : 'Şu an açık bir odak süresi yok.';
+}
+async function ozet() {
+  const a = store.ayarlar, now = new Date(), bugun = store.hatirlaticilar.filter(h => new Date(h.zaman).toDateString() === now.toDateString()), isler = store.yapilacaklar.filter(t => !t.bitti);
+  const selam = now.getHours() < 11 ? 'Günaydın' : now.getHours() < 18 ? 'Merhaba' : 'İyi akşamlar';
+  const p = [`${selam}${a.kullaniciAdi ? ' ' + a.kullaniciAdi : ''}! Bugün ${now.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}.`];
+  if (a.asistan.sehir) try { p.push(ekler.havaYaz(await ekler.hava(a.asistan.sehir, 'bugun'))); } catch (e) { console.error('hava:', e.message); }
+  p.push(bugun.length ? `Hatırlatıcıların: ${bugun.slice(0, 5).map(h => `${ekler.saatYaz(h.zaman)} ${h.metin}`).join(', ')}.` : 'Bugün için hatırlatıcın yok.');
+  if (isler.length) p.push(`Listende ${isler.length} iş var: ${isler.slice(0, 5).map(t => t.metin).join(', ')}${isler.length > 5 ? ' ve diğerleri' : ''}.`);
+  return p.join(' ');
+}
+async function rutinYap(r, signal) {
+  let olan = 0; const olmayan = [];
+  for (const h of r.hedefler.slice(0, 8)) {
+    signal.throwIfAborted();
+    const i = local.parse(h + ' aç', {}), site = /^https?:\/\//i.test(h) || /^[^\s/\\]+\.[a-z]{2,}(\/\S*)?$/i.test(h) ? h : i?.tur === 'site' ? i.url : null;
+    try { await (site ? tools.run('site_ac', { url: site }, { signal, metin: site }) : tools.run('uygulama_ac', { ad: h }, { signal, metin: h })); olan++; } catch (e) { console.error('rutin:', e.message); olmayan.push(h); }
+  }
+  return `${r.ad}: ${olan} tanesini açtım.${olmayan.length ? ' Açamadıklarım: ' + olmayan.join(', ') + '.' : ''}`;
+}
 
 // --- Sohbet ---
 async function handleUserText(text) {
@@ -171,28 +231,28 @@ async function handleUserText(text) {
   if (sleeping && n !== 'uyu') setSleep(false);
   lastTalk = Date.now();
   say({ tip: 'dusun', acik: true });
-  let reply, id, used = [];
+  let reply, id, used = [], yerel = false;
   try {
     store.logChat('kullanici', text);
     life.change({ ilgi: 8 });
     const learned = life.answer(text);
     if (learned) xp(3);
-    const intent = local.parse(text, store.ayarlar);
-    if (intent) { reply = await doLocal(intent, text, job.signal); used = ['yerel:' + intent.tur]; }
+    const intent = local.parse(text, store.ayarlar, { oyun: Date.now() < oyunBitis });
+    if (intent) { reply = await doLocal(intent, text, job.signal); used = ['yerel:' + intent.tur]; yerel = intent.tur === 'secili'; }
     if (!intent || reply === null) {
       if (!getKey()) reply = learned ? 'Aldım, bunu aklıma yazdım!' : 'Bunu cevaplayabilmem için zekâmı açman gerekiyor. Ayarlardaki Zekâ bölümüne ücretsiz Gemini anahtarını ekler misin?';
       else {
         const r = await brain.ask(text, job.signal); reply = r.reply; used = r.used;
-        id = store.addExample(text, reply, used);
+        id = store.addExample(text, reply, used, r.tainted);
         if (used.length) xp(5);
       }
     }
     xp(2);
   } catch (e) { reply = job.signal.aborted ? 'Tamam, durdum.' : explain(e); if (!job.signal.aborted) console.error('sohbet:', e.message); }
   finally { busy = null; say({ tip: 'dusun', acik: false }); }
-  store.logChat('pet', reply);
+  store.logChat('pet', yerel ? '(Seçili yazıyı okudum.)' : reply);
   lastTalk = Date.now();
-  speak(reply, { id, cevap: true });
+  speak(reply, { id, cevap: true, yerel }); // yerel: ekrandan okunan yazı ses için de internete gitmez
   return reply;
 }
 async function doLocal(i, text, signal) {
@@ -206,9 +266,33 @@ async function doLocal(i, text, signal) {
     case 'uyan': setSleep(false); return `Günaydın${a.kullaniciAdi ? ' ' + a.kullaniciAdi : ''}! Hazırım.`;
     case 'ses': for (let k = 0; k < (i.yon === 'sessiz' ? 1 : 5); k++) await helper.call('tus', { tuslar: { yukari: 'volumeup', asagi: 'volumedown', sessiz: 'volumemute' }[i.yon] }); return i.yon === 'yukari' ? 'Sesi açtım.' : i.yon === 'asagi' ? 'Sesi kıstım.' : 'Sessize aldım ya da sessizden çıkardım.';
     case 'not': store.addNote(i.metin); return 'Not aldım.';
-    case 'hatirlat': store.addReminder(i.metin, Date.now() + i.ms); return 'Tamam, zamanı gelince hatırlatırım.';
-    case 'site': await tools.run('site_ac', { url: i.url }, { signal }); return 'Açtım!';
-    case 'uygulama': try { return await tools.run('uygulama_ac', { ad: i.ad }, { signal }) + '.'; } catch (e) { if (getKey()) return null; throw e; }
+    case 'hatirlat': { const h = store.addReminder(i.metin, i.zaman ?? Date.now() + i.ms, i.tekrar); return i.ms < 60e3 ? 'Tamam, haber veririm.' : `Tamam, ${ekler.zamanYaz(h)} için kurdum.`; }
+    case 'hatirlaticilar': return store.hatirlaticilar.length ? 'Hatırlatıcıların: ' + store.hatirlaticilar.slice(0, 8).map(h => `${ekler.zamanYaz(h)} ${h.metin}`).join(', ') + '.' : 'Kurulu hatırlatıcın yok.';
+    case 'yapilacaklar': { const l = store.yapilacaklar.filter(t => !t.bitti); return l.length ? `Yapılacak ${l.length} işin var: ${l.slice(0, 10).map(t => t.metin).join(', ')}.` : 'Listen bomboş, keyfine bak!'; }
+    case 'isEkle': store.addTodo(i.metin); tellSettings({ tip: 'durum' }); return 'Listene ekledim.';
+    case 'isBitti': { const t = store.doneTodo(i.metin); if (!t) return null; animate(['sevin']); xp(2); return `“${t.metin}” tamam, eline sağlık!`; }
+    case 'odak': return odakla(i.dakika);
+    case 'hava': if (!i.sehir && !a.asistan.sehir) return 'Hangi şehirde olduğunu bilmiyorum. “Ankara’da hava nasıl” diye sor ya da ayarların Asistan bölümüne şehrini yaz.';
+      return ekler.havaYaz(await tools.run('hava', { sehir: i.sehir, gun: i.gun }, { signal, metin: text }));
+    case 'ozet': return ozet();
+    case 'pc': return ekler.durumYaz(await ekler.durum(pil));
+    case 'kilitle': return tools.run('bilgisayari_kilitle', {}, { signal, metin: text });
+    case 'medya': await helper.call('tus', { tuslar: i.tus }); return i.tus === 'playpause' ? 'Tamamdır.' : 'Geçtim.';
+    case 'yazitura': animate(['don']); return ekler.rast(2) ? 'Yazı geldi!' : 'Tura geldi!';
+    case 'zar': animate(['don']); return `Zar ${ekler.rast(6) + 1} geldi!`;
+    case 'tkm': oyunBitis = Date.now() + 60e3; return 'Hazırım! Taş mı, kağıt mı, makas mı?';
+    case 'el': { oyunBitis = Date.now() + 60e3; const o = ekler.tkm(i.secim); animate([{ kazandin: 'sasir', kaybettin: 'dans', berabere: 'zipla' }[o.sonuc]]); return `Ben ${o.el} dedim. ${{ kazandin: 'Sen kazandın!', kaybettin: 'Bu el benim!', berabere: 'Berabere!' }[o.sonuc]} Bir daha?`; }
+    case 'rutin': return rutinYap(i.rutin, signal);
+    case 'gizlilik': setGizlilik(i.acik); return i.acik ? 'Gizlilik modunu açtım. Kapatmak için Ctrl+Alt+G ya da sağ tık menüsünü kullan.' : 'Gizlilik modunu kapattım.';
+    case 'hesap': { const v = ekler.sayiYaz(i.sonuc); return v === null ? 'Sıfıra bölünmüyor, denedim!' : `${v} eder.`; }
+    case 'secili': {
+      if (a.gizlilik) return 'Gizlilik modu açık, ekranına bakamıyorum. Ctrl+Alt+G ile kapatabilirsin.';
+      if (a.ekran === 'kapali') return 'Ekranını okuma iznim kapalı. Ayarlardaki İzinler bölümünden açabilirsin.';
+      const r = await helper.call('yazi', { haric: process.pid, gizli: a.gizliPencereler, secili: true });
+      return r.gizli ? 'Bu pencere gizli listende, ona bakamam.' : r.metin?.trim().slice(0, 4000) || 'Seçili bir yazı bulamadım. Yazıyı seçip yeniden dene.';
+    }
+    case 'site': await tools.run('site_ac', { url: i.url }, { signal, metin: i.url }); return 'Açtım!';
+    case 'uygulama': try { return await tools.run('uygulama_ac', { ad: i.ad }, { signal, metin: text }) + '.'; } catch (e) { if (getKey()) return null; throw e; }
   }
   return null;
 }
@@ -217,11 +301,22 @@ async function doLocal(i, text, signal) {
 function heartbeat() {
   life.tick(Date.now(), sleeping);
   if (!pet) return;
-  const now = Date.now(), c = store.ayarlar.canlilik;
+  const now = Date.now(), c = store.ayarlar.canlilik, as = store.ayarlar.asistan;
+  if (durakli.kilit || durakli.uyku) return; // hatırlatıcılar kilit açılınca söylenir
+  const bos = powerMonitor.getSystemIdleTime();
+  if (bosta !== bos > 600) { bosta = bos > 600; say({ tip: 'bosta', acik: bosta }); }
+  if (bos > 300 || now - sonAtis > 300e3) aktifBasi = now; // ara verilmiş
+  sonAtis = now;
   const due = store.dueReminders();
   if (due.length) { setSleep(false); showPet(true); animate(['zipla', 'salla']); speak(`Hatırlatma: ${due.map(d => d.metin).join('. ')}`, { kalici: true }); return; }
   if (sleeping && store.pet.enerji >= 95) setSleep(false);
-  if (busy || sleeping || !visible || powerMonitor.getSystemIdleTime() > 600) return;
+  const bugun = new Date().toDateString();
+  if (as.sabah && !busy && !odakta && bos < 60 && visible && new Date().getHours() >= 5 && store.pet.sonBrif !== bugun && now - lastTalk > 20e3) {
+    store.pet.sonBrif = bugun; store.save('pet'); lastTalk = now;
+    setSleep(false); ozet().then(m => { animate(['salla']); speak(m); }); return;
+  }
+  if (busy || sleeping || !visible || bos > 600 || odakta) return;
+  if (as.mola && now - aktifBasi > as.mola * 60e3) { aktifBasi = now; animate(['esne']); speak(`${as.mola} dakikadır aralıksız çalışıyorsun. Kalk, biraz esneyelim! Gözlerini de dinlendir.`); return; }
   if (now - lastTalk > 120e3 && brain.unlearned.length >= 4) brain.reflect().then(n => { if (n) xp(3 * n); }).catch(e => console.error('öğrenme:', e.message));
   if (now - lastTalk < 60e3) return;
   const w = life.wish(now);
@@ -241,15 +336,12 @@ function look() {
 }
 const publicSettings = () => { const { anahtarSifreli, ...a } = store.ayarlar; return { ...a, gorunum: look(), anahtarVar: !!getKey(), mikler }; };
 const petState = () => ({ ayarlar: publicSettings(), evre: life.stage });
-const snapshot = () => ({ ayarlar: publicSettings(), durum: life.status(), bilgiler: store.profil.bilgiler, beceriler: store.beceriler, hatirlaticilar: store.hatirlaticilar, ornekSayisi: store.ornekler.length, calisiyor: !!pet, klasor: DIR, surum: app.getVersion() });
+const snapshot = () => ({ ayarlar: publicSettings(), durum: life.status(), bilgiler: store.profil.bilgiler, beceriler: store.beceriler, hatirlaticilar: store.hatirlaticilar.map(h => ({ ...h, yazi: ekler.zamanYaz(h) })), yapilacaklar: store.yapilacaklar, islemler: store.islemler.slice(-60), ornekSayisi: store.ornekler.length, calisiyor: !!pet, klasor: DIR, surum: app.getVersion() });
 
 const SETTINGS = {
   'ayar-getir': snapshot,
   'ayar-kaydet': p => {
-    delete p.anahtarSifreli; delete p.anahtarVar; delete p.mikler; delete p.seslenme;
-    if (p.gorunum) p.gorunum = { ...p.gorunum, resim: store.ayarlar.gorunum.resim, boyut: Math.max(.6, Math.min(1.6, Number(p.gorunum.boyut) || 1)) };
-    if (p.petAdi !== undefined) p.petAdi = String(p.petAdi).trim().slice(0, 24) || store.ayarlar.petAdi;
-    if (p.animasyonlar) p.animasyonlar = p.animasyonlar.slice(0, 40).map(a => ({ ad: String(a.ad).slice(0, 40), adimlar: a.adimlar.slice(0, 12) }));
+    p = ayarDenetle(p, store.ayarlar);
     const boyut = store.ayarlar.gorunum.boyut;
     store.updateSettings(p);
     if ('bilgisayarlaAcil' in p && app.isPackaged) app.setLoginItemSettings({ openAtLogin: p.bilgisayarlaAcil, args: ['--arka-planda'] });
@@ -276,6 +368,12 @@ const SETTINGS = {
   'bilgi-ekle': t => { store.addFact(t, 'sen yazdın'); return snapshot(); },
   'bilgi-sil': id => { store.removeFact(id); return snapshot(); },
   'beceri-sil': ad => { store.removeSkill(ad); return snapshot(); },
+  'hatirlatici-sil': id => { store.removeReminder(id); return snapshot(); },
+  'is-ekle': t => { store.addTodo(t); return snapshot(); },
+  'is-bitir': id => { store.doneTodo(id); return snapshot(); },
+  'is-sil': id => { store.removeTodo(id); return snapshot(); },
+  'gunluk-sil': () => { store.clearActions(); return snapshot(); },
+  'sohbet-sil': () => { store.clearChats(); brain.history = []; brain.unlearned = []; return snapshot(); },
   'klasor-ac': () => shell.openPath(DIR),
   'anahtar-al': () => shell.openExternal('https://aistudio.google.com/apikey'),
   'windows-sesleri': () => shell.openExternal('ms-settings:speech'),
@@ -286,6 +384,8 @@ const SETTINGS = {
   'guncelleme-denetle': () => updater.denetle().catch(e => { console.error('güncelleme:', e.message); return null; }),
   guncelle: () => updater.guncelle(),
 };
+// Yanlış duyulsa da zararı olmayan işler: ses Google'a gönderilmeden hemen yapılır
+const KESIN = new Set(['saat', 'tarih', 'ad', 'uyu', 'uyan', 'hareket', 'ses', 'hava', 'pc', 'medya', 'zar', 'yazitura', 'ozet', 'tkm', 'el', 'yapilacaklar', 'hatirlaticilar', 'kilitle', 'secili', 'gizlilik']);
 const PET = {
   'pet-hazir': () => {
     setTimeout(() => {
@@ -293,7 +393,7 @@ const PET = {
       const a = store.ayarlar, ad = a.kullaniciAdi ? ' ' + a.kullaniciAdi : '';
       animate(['salla']);
       speak(a.karsilandi ? `Selam${ad}, ben geldim!` : `Merhaba${ad}! Ben ${a.petAdi}. ${getKey() ? (a.ses.adiyla ? 'Adımı söyle, hemen cevap vereyim.' : 'Üstüme gel, mikrofona bas ve benimle konuş.') : 'Üstüme gelip bana yazabilirsin. Sesli sohbet için Ayarlardan ücretsiz Gemini anahtarını ekle.'}`);
-      if (!a.karsilandi) store.updateSettings({ karsilandi: true });
+      if (!a.karsilandi) { store.updateSettings({ karsilandi: true }); store.pet.sonBrif = new Date().toDateString(); store.save('pet'); } // ilk gün tanışma yeter
     }, 600);
     return petState();
   },
@@ -307,8 +407,8 @@ const PET = {
   seslen: async ({ komut, emin, ses }) => {
     if (/^(dur|sus|iptal|vazgeç|yeter|hayır|yapma|olmaz)$/.test(normalize(komut))) { handleUserText(komut); return ''; }
     if (busy && !asking) { say({ tip: 'adim', metin: 'Elimde bir iş var. Bırakmamı istersen adımı söyleyip "dur" de.' }); return ''; }
-    const i = local.parse(komut, store.ayarlar);
-    if (!asking && (!getKey() || (emin && i && ['saat', 'tarih', 'ad', 'uyu', 'uyan', 'hareket', 'ses'].includes(i.tur)))) { handleUserText(komut); return ''; }
+    const i = local.parse(komut, store.ayarlar, { oyun: Date.now() < oyunBitis });
+    if (!asking && (!getKey() || (emin && i && KESIN.has(i.tur) && !i.sehir))) { handleUserText(komut); return ''; }
     if (!getKey()) return ''; // onay bekleniyor: düğme ekranda duruyor
     try {
       const t = await brain.transcribe(ses);
@@ -325,6 +425,12 @@ const PET = {
     say({ tip: 'ayar', ...petState() });
   },
   seslendir: t => (getKey() ? brain.speak(String(t).slice(0, 1500), store.ayarlar.ses.geminiSesi).catch(e => { console.error('ses:', e.message); return null; }) : null),
+  pil: p => {
+    if (!Number.isFinite(p?.yuzde)) return;
+    pil = { yuzde: Math.max(0, Math.min(100, Math.round(p.yuzde))), sarj: p.sarj === true };
+    if (pil.sarj || pil.yuzde > 25) pilUyarildi = false;
+    else if (pil.yuzde <= 20 && !pilUyarildi && !busy) { pilUyarildi = true; speak(`Pilin yüzde ${pil.yuzde} kaldı. Şarja takalım mı?`); }
+  },
   durdur: stopAll,
   onay: ({ id, evet }) => { if (asking?.id === id) asking(evet === true); },
   puan: ({ id, puan }) => { store.rateExample(id, puan > 0 ? 1 : -1); xp(1); },
@@ -342,6 +448,7 @@ const PET = {
 };
 ipcMain.handle('petpi', async (e, name, data) => {
   const table = settings && e.sender === settings.webContents ? SETTINGS : pet && e.sender === pet.webContents ? PET : null;
+  if (e.senderFrame?.parent !== null) return { hata: 'İzin yok' }; // yalnızca sayfanın kendisi, gömülü çerçeve değil
   if (!table || !Object.hasOwn(table, name)) return { hata: 'İzin yok' };
   try { return { sonuc: await table[name](data) }; } catch (err) { return { hata: err.message }; }
 });
@@ -355,6 +462,8 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(perm === 'media' && wc === pet?.webContents && !(d.mediaTypes || []).includes('video')));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === 'media' && !!pet && wc === pet.webContents);
   screen.on('display-metrics-changed', () => { if (pet && !drag) { const b = pet.getBounds(); placePet(b.x, b.y); } });
+  powerMonitor.on('lock-screen', () => durakla('kilit', true)); powerMonitor.on('unlock-screen', () => durakla('kilit', false));
+  powerMonitor.on('suspend', () => durakla('uyku', true)); powerMonitor.on('resume', () => durakla('uyku', false));
   if (process.argv.some(a => a === '--arka-planda' || a === '--updated') && store.ayarlar.karsilandi) startPet(); else openSettings();
   if (ILK && process.env.PETPI_VERI === undefined) shell.openPath(DIR);
   life.tick(); setInterval(heartbeat, 15000);
