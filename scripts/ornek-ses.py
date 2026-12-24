@@ -1,9 +1,9 @@
 # Dinleme denemesi için ses dosyaları: konusma.wav (sıradan cümle, sonra pete seslenme) ve sessiz.wav
-import random, subprocess, sys, wave
+import os, random, subprocess, sys, wave
 from array import array
 
 def soyle(metin):
-    subprocess.run([sys.executable, '-m', 'piper', '-m', 'tr_TR-dfki-medium', '-f', 'x.wav'], input=metin.encode(), check=True)
+    subprocess.run([sys.executable, '-m', 'piper', '-m', 'tr_TR-dfki-medium', '-f', 'x.wav'], input=metin.encode(), check=True, env={**os.environ, 'PYTHONUTF8': '1'})
     with wave.open('x.wav') as w:
         return w.getframerate(), array('h', w.readframes(w.getnframes()))
 

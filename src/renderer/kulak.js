@@ -67,7 +67,7 @@ const Kulak = {
   },
 
   async mikAc(id) {
-    const akis = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: id }, echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    const akis = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: id }, echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
     if (!this.ctx) return akis.getTracks().forEach(t => t.stop());
     const m = { id, akis, iz: akis.getTracks()[0], taban: .01, oran: 0, sesli: 0, halka: [], kaynak: this.ctx.createMediaStreamSource(akis), isci: new AudioWorkletNode(this.ctx, 'parca', { numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' }) };
     m.isci.port.onmessage = e => this.duy(m, e.data);
