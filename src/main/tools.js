@@ -26,6 +26,7 @@ const DECLARATIONS = [
   T('kaydir', 'Fare tekerleğini çevirir. Eksi değer aşağı kaydırır.', { miktar: N('-10 ile 10 arası') }),
   T('bekle', 'Bir pencerenin açılmasını bekler.', { saniye: N('1-10') }),
   T('internette_ara', 'İnternette güncel bilgi araştırır, özet ve kaynak döner.', { soru: S('Aranacak şey') }),
+  T('rehberde_ara', 'Öğrenme modunda indirdiğin program rehberlerinde arar. Rehberi olan bir programla ilgili soruda internetten önce bunu dene.', { soru: S('Aranacak konu, birkaç anahtar söz') }),
   T('sayfa_oku', 'Bir web sayfasının metnini okur.', { url: S('Adres') }),
   T('klasor_listele', 'Bir klasörün içindekileri listeler. ~ kullanıcı klasörüdür.', { yol: S('Klasör yolu') }),
   T('dosya_oku', 'Metin dosyası okur.', { yol: S('Dosya yolu') }),
@@ -181,6 +182,7 @@ class Tools {
   async _kaydir({ miktar }, ctx) { const r = await this.h.helper.call('kaydir', { miktar: Math.max(-10, Math.min(10, miktar | 0)) }); await sleep(250, ctx.signal); return r; }
   async _bekle({ saniye }, ctx) { await sleep(Math.max(1, Math.min(10, saniye | 0)) * 1000, ctx.signal); return 'Beklendi'; }
   async _internette_ara({ soru }, ctx) { ctx.tainted = true; return this.h.search(soru, ctx.signal); }
+  async _rehberde_ara({ soru }, ctx) { ctx.tainted = true; const r = this.h.rehber(soru); return r.length ? r : 'Rehberlerimde bu konuda bir şey yok.'; }
   async _sayfa_oku({ url }, ctx) { ctx.tainted = true; return readPage(url, ctx.signal); }
   async _klasor_listele({ yol }) {
     const list = await fs.promises.readdir(yol, { withFileTypes: true });

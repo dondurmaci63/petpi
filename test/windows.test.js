@@ -22,6 +22,7 @@ test('Windows yardımcısı', { skip: process.platform !== 'win32', timeout: 180
   o = await h.call('ogeler');
   await assert.rejects(h.call('tus', { tuslar: 'zıpır' }), /Bilinmeyen/);
   await h.call('tus', { tuslar: 'alt+f4' }); await new Promise(r => p.exitCode !== null ? r() : p.on('exit', r)); assert.equal(out, 'Merhaba şığüöç İ|True');
+  const pr = await require('../src/main/ogren').kuruluProgramlar(); assert(pr.length > 5, 'program listesi'); console.log('programlar:', pr.length, require('../src/main/ogren').ayikla(pr).slice(0, 12).join(', '));
   assert(execFileSync('powershell.exe', ['-NoProfile', '-Command', '(Get-StartApps).Count']).toString().trim() > 0); assert(await findApp('Windows PowerShell'));
   const ekler = require('../src/main/ekler'); for (const [s, g] of [['Ankara', 'bugun'], ['İzmir', 'yarin']]) console.log(ekler.havaYaz(await ekler.hava(s, g))); console.log(ekler.durumYaz(await ekler.durum(null)));
 });

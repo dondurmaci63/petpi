@@ -25,6 +25,9 @@ Yapay zekâ yine de yanılabilir, önemli işlerde ekrana göz at.
 ## Asistan
 Hava durumu, sabah özeti, mola hatırlatması, yapılacaklar, tekrarlayan hatırlatıcılar, odak sayacı, hesap, müzik kontrolü, küçük oyunlar ve rutinler. Rutin, tek sözle birkaç uygulama ve siteyi birlikte açar. Hava için şehir adı [Open-Meteo](https://open-meteo.com/) servisine gider.
 
+## Öğrenme modu
+Ayarlar > Hafıza > **Beni öğren** ya da “öğrenme modunu aç”. Kurulu programların adlarına bakar, klasörlerde dosya türlerini sayar ve hakkında tahminler yapar. Program rehberlerini `veri-seti/rehberler` klasörüne indirir, sorularını oradan cevaplar. Dosyaların içi okunmaz. Program adları ve sayılar Gemini'ye gider. Banka, şifre, sağlık gibi hassas programlar ve gizli pencere listesindekiler elenir. Yanlış tahmini silersen bir daha yazmaz.
+
 ## Veriler
 Ayarlar, hafıza, sohbetler ve petin veri seti `C:\Users\<adın>\PetPi` klasöründe durur. Sohbet, ses kaydı ve iş yaparken alınan ekran görüntüleri cevap üretmek için Google Gemini'ye gönderilir. Ücretsiz kullanımda Google bunları ürünlerini geliştirmek için kullanabilir.
 

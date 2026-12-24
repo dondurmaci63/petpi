@@ -49,20 +49,31 @@ function get(u, signal) {
   });
 }
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+// Kapanmayan etiketlerle dolu sayfa uygulamayı dondurmasın diye tek geçişte ayıklar.
+function bloksuz(html) {
+  const re = /<(script|style|noscript|svg|head)\b/gi, yok = new Set(); let out = '', i = 0, m;
+  while ((m = re.exec(html))) {
+    const t = m[1].toLowerCase(); if (yok.has(t)) continue;
+    const son = new RegExp(`</${t}\\s*>`, 'gi'); son.lastIndex = re.lastIndex;
+    if (!son.exec(html)) { yok.add(t); continue; }
+    out += html.slice(i, m.index) + ' '; i = re.lastIndex = son.lastIndex;
+  }
+  return out + html.slice(i);
+}
 function toText(html) {
-  return html.replace(/<(script|style|noscript|svg|head)\b[\s\S]*?<\/\1\s*>/gi, ' ')
-    .replace(/<(br|\/p|\/div|\/li|\/h\d|\/tr)\b[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ')
+  return bloksuz(html)
+    .replace(/<(br|\/p|\/div|\/li|\/h\d|\/tr)\b[^<>]*>/gi, '\n').replace(/<[^<>]+>/g, ' ')
     .replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => { try { return String.fromCodePoint(parseInt(n, x ? 16 : 10)); } catch { return ' '; } })
     .replace(/&(\w+);/g, (s, n) => ENT[n] ?? s)
-    .replace(/[ \t\r]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+    .replace(/[^\S\n]+/g, ' ').replace(/ ?\n[ \n]*/g, '\n').trim();
 }
-async function readPage(url, signal) {
+async function readPage(url, signal, enCok = 9000) {
   if (!/^[a-z]+:/i.test(url)) url = 'https://' + url;
   const limit = AbortSignal.any([AbortSignal.timeout(15000), ...(signal ? [signal] : [])]);
   for (let i = 0; i < 5; i++) {
     const u = assertPublic(url), r = await get(u, limit);
     if (r.git) { url = r.git; continue; }
-    return { adres: u.href, metin: toText(r.metin).slice(0, 9000) };
+    return { adres: u.href, metin: toText(r.metin).slice(0, enCok) };
   }
   throw new Error('Çok fazla yönlendirme.');
 }

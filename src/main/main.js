@@ -10,6 +10,7 @@ const { Helper } = require('./helper');
 const { Tools } = require('./tools');
 const { Brain, explain } = require('./brain');
 const { Updater } = require('./update');
+const { Ogrenme, ogrenmeYaz } = require('./ogren');
 const local = require('./local');
 const ekler = require('./ekler');
 const { ayarDenetle } = require('./denetle');
@@ -98,6 +99,7 @@ function petMenu() {
     { label: 'Yazarak sohbet et', click: () => { showPet(true); say({ tip: 'yaz' }); } },
     { label: 'Adını söyleyince cevap versin', type: 'checkbox', checked: a.ses.adiyla, click: () => { store.updateSettings({ ses: { ...a.ses, adiyla: !a.ses.adiyla } }); say({ tip: 'ayar', ...petState() }); tellSettings({ tip: 'durum' }); menu(); } },
     { label: 'Adını sesinden öğret', enabled: a.ses.adiyla && !a.gizlilik, click: ogret },
+    { label: ogrenme.is ? 'Öğrenmeyi durdur' : 'Öğrenme modu: beni tanı', enabled: !a.gizlilik && !asking, click: () => (ogrenme.is ? ogrenme.durdur() : ogrenmeSor()) },
     { label: 'Gizlilik modu (dinlemez, ekrana bakmaz)', type: 'checkbox', checked: a.gizlilik, accelerator: 'Ctrl+Alt+G', registerAccelerator: false, click: () => { setGizlilik(!a.gizlilik); if (!a.gizlilik) stopAll(); } },
     { type: 'separator' },
     { label: 'Günümü özetle', click: () => ozet().then(m => speak(m)) },
@@ -114,7 +116,7 @@ function petMenu() {
 function menu() { if (!tray) return; tray.setToolTip(`${store.ayarlar.petAdi} · PetPi`); tray.setContextMenu(petMenu()); }
 
 function setGizlilik(on) {
-  store.updateSettings({ gizlilik: !!on });
+  store.updateSettings({ gizlilik: !!on }); if (on) ogrenme.durdur();
   say({ tip: 'ayar', ...petState() }); tellSettings({ tip: 'durum' }); menu();
   if (pet) say({ tip: 'adim', metin: on ? 'Gizlilik modu açık: dinlemiyorum, ekranına bakmıyorum.' : 'Gizlilik modu kapandı.' });
 }
@@ -138,12 +140,13 @@ function xp(n) {
 function feed() { setSleep(false); life.change({ tokluk: 35, ilgi: 5 }); animate(['ye', 'sevin']); speak('Nefisti, eline sağlık!', { sessiz: true }); xp(1); }
 function setSleep(on) { if (sleeping === on) return; sleeping = on; if (on) { clearInterval(walk); walk = null; say({ tip: 'yuru', acik: false }); } say({ tip: 'uyku', acik: on }); if (!on) animate(['esne']); menu(); }
 function stopAll() {
-  busy?.abort();
+  busy?.abort(); ogrenme.durdur();
   if (asking) asking(false);
   say({ tip: 'sus' });
 }
 function confirm(text, signal) {
   if (!pet) return Promise.resolve(false);
+  if (asking) asking(false); // yarım kalan soru sonsuza dek beklemesin
   showPet(true);
   return new Promise(res => {
     const id = randomUUID();
@@ -171,6 +174,7 @@ function wander() {
 const tools = new Tools({
   store, helper, confirm, animate,
   search: (q, s) => brain.search(q, s),
+  rehber: soru => ogrenme.ara(soru),
   ownWindows: () => [settings, pet].filter(Boolean),
   settingsWindow: () => settings && settings.isVisible() && !settings.isMinimized() ? settings : null,
   passThrough: on => { forcePass = on; mouse(ignoring); },
@@ -183,8 +187,32 @@ const tools = new Tools({
   },
   reward: fact => { const ok = store.addFact(fact); if (ok) xp(3); return ok; },
 });
-const STEP = { uygulama_ac: 'Uygulamayı açıyorum', site_ac: 'Siteyi açıyorum', windows_ayari_ac: 'Ayarı açıyorum', ekrana_bak: 'Ekrana bakıyorum', tikla: 'Tıklıyorum', yaz: 'Yazıyorum', tus: 'Tuşa basıyorum', kaydir: 'Kaydırıyorum', bekle: 'Bekliyorum', internette_ara: 'İnternette arıyorum', sayfa_oku: 'Sayfayı okuyorum', klasor_listele: 'Klasöre bakıyorum', dosya_oku: 'Dosyayı okuyorum', dosya_yaz: 'Dosyayı yazıyorum', komut_calistir: 'Komutu çalıştırıyorum', beceri_ogren: 'Bunu öğreniyorum', ekran_yazisi: 'Yazıyı okuyorum', hava: 'Havaya bakıyorum', hatirlatici_kur: 'Hatırlatıcı kuruyorum', bilgisayar_durumu: 'Bilgisayarına bakıyorum', pano_oku: 'Kopyaladığın yazıya bakıyorum' };
+const STEP = { uygulama_ac: 'Uygulamayı açıyorum', site_ac: 'Siteyi açıyorum', windows_ayari_ac: 'Ayarı açıyorum', ekrana_bak: 'Ekrana bakıyorum', tikla: 'Tıklıyorum', yaz: 'Yazıyorum', tus: 'Tuşa basıyorum', kaydir: 'Kaydırıyorum', bekle: 'Bekliyorum', internette_ara: 'İnternette arıyorum', rehberde_ara: 'Rehberime bakıyorum', sayfa_oku: 'Sayfayı okuyorum', klasor_listele: 'Klasöre bakıyorum', dosya_oku: 'Dosyayı okuyorum', dosya_yaz: 'Dosyayı yazıyorum', komut_calistir: 'Komutu çalıştırıyorum', beceri_ogren: 'Bunu öğreniyorum', ekran_yazisi: 'Yazıyı okuyorum', hava: 'Havaya bakıyorum', hatirlatici_kur: 'Hatırlatıcı kuruyorum', bilgisayar_durumu: 'Bilgisayarına bakıyorum', pano_oku: 'Kopyaladığın yazıya bakıyorum' };
 const brain = new Brain({ store, life, tools, getKey, onStep: n => { if (STEP[n]) say({ tip: 'adim', metin: STEP[n] + '…' }); } });
+
+// --- Öğrenme modu ---
+const ogrenme = brain.ogrenme = new Ogrenme({
+  store, brain, getKey,
+  klasorler: () => ['desktop', 'documents', 'downloads', 'pictures', 'videos', 'music'].map(k => { try { return app.getPath(k); } catch { return null; } }).filter(Boolean),
+  tell: adim => { menu(); tellSettings({ tip: 'ogrenme', adim }); if (adim && !busy) say({ tip: 'adim', metin: adim + '…' }); },
+});
+const OGRENME_SORU = 'Seni tanımak için programlarının adlarına ve dosya türlerine bakayım mı? Bunlar ve hakkında bildiklerim Google Gemini’ye gider. Banka, şifre, sağlık gibi hassas programlar gitmez, dosyaların açılmaz.';
+// Arka planda sürer; sohbet etmeye engel olmaz.
+function ogrenmeBaslat(ad) {
+  if (ogrenme.is) throw new Error('Zaten öğreniyorum, bitmesini bekle.');
+  const is = ad ? ogrenme.konuOgren(ad) : ogrenme.calis();
+  return is.then(r => {
+    if (ad) { const m = `${r.program} rehberini çalıştım. Merak ettiğini sorabilirsin!`; xp(3); speak(m); return m; }
+    if (r.yeni.length || r.indirilen.length) { xp(3 * (r.yeni.length + r.indirilen.length)); animate(['sevin']); }
+    const m = ogrenmeYaz(r); speak(m); return m;
+  }).finally(() => tellSettings({ tip: 'ogrenme', adim: '', bitti: true }));
+}
+const arkada = is => is.catch(e => { if (e.name === 'AbortError') { if (!durakli.kilit && !durakli.uyku) speak('Öğrenmeyi bıraktım.'); return; } console.error('öğrenme modu:', e.message); speak(explain(e)); });
+async function ogrenmeSor() {
+  if (ogrenme.is) return speak('Zaten öğreniyorum, bitince haber veririm.');
+  if (asking) return;
+  if (await confirm(OGRENME_SORU)) arkada(ogrenmeBaslat());
+}
 
 // --- Asistan işleri ---
 function kilitle() { spawn(BIN.rundll32, ['user32.dll,LockWorkStation'], { windowsHide: true }).on('error', e => console.error('kilit:', e.message)); return 'Bilgisayarı kilitliyorum.'; }
@@ -283,6 +311,12 @@ async function doLocal(i, text, signal) {
     case 'tkm': oyunBitis = Date.now() + 60e3; return 'Hazırım! Taş mı, kağıt mı, makas mı?';
     case 'el': { oyunBitis = Date.now() + 60e3; const o = ekler.tkm(i.secim); animate([{ kazandin: 'sasir', kaybettin: 'dans', berabere: 'zipla' }[o.sonuc]]); return `Ben ${o.el} dedim. ${{ kazandin: 'Sen kazandın!', kaybettin: 'Bu el benim!', berabere: 'Berabere!' }[o.sonuc]} Bir daha?`; }
     case 'rutin': return rutinYap(i.rutin, signal);
+    case 'ogrenme':
+      if (ogrenme.is) return 'Zaten öğreniyorum, bitince haber veririm.';
+      if (a.gizlilik) return 'Gizlilik modu açık. Önce onu kapatman gerekiyor.';
+      if (i.ad && !getKey()) return 'Rehber indirmem için Ayarlardaki Zekâ bölümüne ücretsiz anahtarını ekle.';
+      if (!i.ad && !await confirm(OGRENME_SORU, signal)) return 'Tamam, bakmıyorum.';
+      arkada(ogrenmeBaslat(i.ad)); return i.ad ? `${i.ad} rehberini indirmeye başladım, bitince haber veririm.` : 'Öğrenmeye başladım, bitince neler anladığımı söylerim.';
     case 'gizlilik': setGizlilik(i.acik); return i.acik ? 'Gizlilik modunu açtım. Kapatmak için Ctrl+Alt+G ya da sağ tık menüsünü kullan.' : 'Gizlilik modunu kapattım.';
     case 'hesap': { const v = ekler.sayiYaz(i.sonuc); return v === null ? 'Sıfıra bölünmüyor, denedim!' : `${v} eder.`; }
     case 'secili': {
@@ -336,14 +370,14 @@ function look() {
 }
 const publicSettings = () => { const { anahtarSifreli, ...a } = store.ayarlar; return { ...a, gorunum: look(), anahtarVar: !!getKey(), mikler }; };
 const petState = () => ({ ayarlar: publicSettings(), evre: life.stage });
-const snapshot = () => ({ ayarlar: publicSettings(), durum: life.status(), bilgiler: store.profil.bilgiler, beceriler: store.beceriler, hatirlaticilar: store.hatirlaticilar.map(h => ({ ...h, yazi: ekler.zamanYaz(h) })), yapilacaklar: store.yapilacaklar, islemler: store.islemler.slice(-60), ornekSayisi: store.ornekler.length, calisiyor: !!pet, klasor: DIR, surum: app.getVersion() });
+const snapshot = () => ({ ayarlar: publicSettings(), durum: life.status(), bilgiler: store.profil.bilgiler, beceriler: store.beceriler, ogrenme: { son: store.ogrenme.son, adim: ogrenme.adim || '', calisiyor: !!ogrenme.is, rehberler: ogrenme.rehberler.map(r => ({ program: r.program, ne: r.ne, zaman: r.zaman, internet: r.internet, parca: r.parcalar.length, kaynak: r.kaynaklar.length })) }, hatirlaticilar: store.hatirlaticilar.map(h => ({ ...h, yazi: ekler.zamanYaz(h) })), yapilacaklar: store.yapilacaklar, islemler: store.islemler.slice(-60), ornekSayisi: store.ornekler.length, calisiyor: !!pet, klasor: DIR, surum: app.getVersion() });
 
 const SETTINGS = {
   'ayar-getir': snapshot,
   'ayar-kaydet': p => {
     p = ayarDenetle(p, store.ayarlar);
     const boyut = store.ayarlar.gorunum.boyut;
-    store.updateSettings(p);
+    store.updateSettings(p); if (store.ayarlar.gizlilik) ogrenme.durdur();
     if ('bilgisayarlaAcil' in p && app.isPackaged) app.setLoginItemSettings({ openAtLogin: p.bilgisayarlaAcil, args: ['--arka-planda'] });
     if (pet) { if (boyut !== store.ayarlar.gorunum.boyut) { const b = pet.getBounds(), s = petSize(); placePet(b.x + (b.width - s.width) / 2, b.y + b.height - s.height); } say({ tip: 'ayar', ...petState() }); menu(); }
   },
@@ -367,6 +401,11 @@ const SETTINGS = {
   'resim-kaldir': () => { store.updateSettings({ gorunum: { ...store.ayarlar.gorunum, resim: '' } }); say({ tip: 'ayar', ...petState() }); return look(); },
   'bilgi-ekle': t => { store.addFact(t, 'sen yazdın'); return snapshot(); },
   'bilgi-sil': id => { store.removeFact(id); return snapshot(); },
+  // Ayarlardaki düğmenin üstünde neye bakıldığı yazdığı için burada ayrıca sorulmaz
+  'ogrenme-baslat': async () => { let sonuc = ''; try { sonuc = await ogrenmeBaslat(); } catch (e) { if (e.name !== 'AbortError') throw new Error(explain(e)); } return { ...snapshot(), sonuc }; },
+  'rehber-ekle': async ad => { try { await ogrenmeBaslat(String(ad || '').trim() || ' '); } catch (e) { if (e.name !== 'AbortError') throw new Error(explain(e)); } return snapshot(); },
+  'ogrenme-durdur': () => { ogrenme.durdur(); },
+  'rehber-sil': ad => { ogrenme.sil(String(ad)); return snapshot(); },
   'beceri-sil': ad => { store.removeSkill(ad); return snapshot(); },
   'hatirlatici-sil': id => { store.removeReminder(id); return snapshot(); },
   'is-ekle': t => { store.addTodo(t); return snapshot(); },

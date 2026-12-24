@@ -12,6 +12,7 @@ function h(tag, props, ...ic) {
   e.append(...ic.flat().filter(x => x !== null && x !== undefined && x !== false)); return e;
 }
 let bt, dene = null;
+let ogrenSonuc = '';
 function bildir(m, hata) { const b = $('#bildirim'); b.textContent = m; b.className = hata ? 'hata' : ''; b.hidden = false; clearTimeout(bt); bt = setTimeout(() => { b.hidden = true; }, hata ? 7000 : 2500); }
 const cagir = (ad, v) => petpi.cagir(ad, v).catch(e => { bildir(e.message, true); throw e; });
 let kt, bekleyen = {};
@@ -94,11 +95,20 @@ const SEKME = {
   }],
   hafiza: ['Hafıza', () => {
     const y = h('input', { type: 'text', maxLength: 300, placeholder: 'Örneğin: Kahveyi sütsüz severim' });
-    const guncelle = d => { D = d; ciz(); };
+    const guncelle = d => { D = d; ciz(); }, o = D.ogrenme, konu = h('input', { type: 'text', maxLength: 60, placeholder: 'Örneğin: Blender', ariaLabel: 'Öğreneceği program ya da konu' });
+    const ogren = async (ad, v) => { ogrenSonuc = ''; o.calisiyor = true; ciz(); try { const d = await cagir(ad, v); ogrenSonuc = d.sonuc || ''; guncelle(d); } catch { D = await petpi.cagir('ayar-getir'); ciz(); } };
     return [
+      h('h2', {}, 'Öğrenme modu'), h('p', {}, 'Düğmeye bas, bilgisayarına bakıp seni tanımaya çalışsın. Örneğin Creality Print kuruluysa 3D yazıcın olduğunu anlar, programın rehberini kendi veri setine indirir ve sorularına oradan hemen cevap verir.'),
+      h('p.soluk', {}, 'Kurulu programların adlarına bakar ve klasörlerinde kaç resim, kaç belge gibi dosya türlerini sayar. Dosyalarını açmaz, adlarını kaydetmez. Program adları, bu sayılar ve hakkında bildikleri Gemini’ye gider. Banka, şifre, sağlık gibi hassas programlar ve gizli pencere listendekiler gitmez.'),
+      A.gizlilik && h('p.uyari', {}, 'Gizlilik modu açık. Öğrenmesi için önce İzinler bölümünden kapat.'),
+      !A.anahtarVar && h('p.uyari', {}, 'Gemini anahtarı yokken yalnızca basit çıkarımlar yapar, rehber indiremez.'),
+      h('div.yan', {}, o.calisiyor ? h('button', { type: 'button', onclick: () => cagir('ogrenme-durdur') }, 'Durdur') : h('button.ana', { type: 'button', disabled: A.gizlilik, onclick: () => ogren('ogrenme-baslat') }, 'Beni öğren'),
+        h('span.soluk', { id: 'ogrenmeAdim', role: 'status' }, o.calisiyor ? (o.adim || 'Başlıyorum') + '…' : ogrenSonuc || (o.son ? 'Son bakış: ' + new Date(o.son).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''))),
+      h('h2', {}, 'Rehberleri'), o.rehberler.length ? h('ul', {}, o.rehberler.map(r => h('li', {}, h('span', {}, h('b', {}, r.program), h('small', {}, `${r.ne ? r.ne + '. ' : ''}${r.parca} bölüm, ${r.internet ? `${r.kaynak} kaynaktan indirildi` : 'internetten değil, Gemini’nin kendi bilgisinden. Hata olabilir'}`)), h('button', { type: 'button', onclick: async () => guncelle(await cagir('rehber-sil', r.program)) }, 'Sil')))) : h('p.soluk', {}, 'Henüz rehberi yok.'),
+      h('form.yan', { onsubmit: e => { e.preventDefault(); if (konu.value.trim()) ogren('rehber-ekle', konu.value.trim()); } }, konu, h('button', { disabled: o.calisiyor || A.gizlilik || !A.anahtarVar }, 'Rehberini indir')),
       h('h2', {}, 'Senin hakkında bildikleri'), h('p.soluk', {}, 'Sohbet ettikçe kendi öğrenir. Yanlış olanı silebilir, istediğini ekleyebilirsin.'),
       h('form.yan', { onsubmit: async e => { e.preventDefault(); if (y.value.trim()) guncelle(await cagir('bilgi-ekle', y.value)); } }, y, h('button', {}, 'Ekle')),
-      D.bilgiler.length ? h('ul', {}, [...D.bilgiler].reverse().map(b => h('li', {}, h('span', {}, b.metin), h('button', { type: 'button', onclick: async () => guncelle(await cagir('bilgi-sil', b.id)) }, 'Unut')))) : h('p.soluk', { style: 'margin-top:12px' }, 'Henüz bir şey bilmiyor. Sohbet edince burası dolacak.'),
+      D.bilgiler.length ? h('ul', {}, [...D.bilgiler].reverse().map(b => h('li', {}, h('span', {}, b.metin, b.kaynak === 'öğrenme modu' && h('small', {}, 'Bilgisayarından tahmin etti')), h('button', { type: 'button', onclick: async () => guncelle(await cagir('bilgi-sil', b.id)) }, 'Unut')))) : h('p.soluk', { style: 'margin-top:12px' }, 'Henüz bir şey bilmiyor. Sohbet edince burası dolacak.'),
       h('h2', {}, 'Öğrendiği beceriler'), D.beceriler.length ? h('ul', {}, D.beceriler.map(b => h('li', {}, h('span', {}, h('b', {}, b.ad), h('small', {}, b.adimlar)), h('button', { type: 'button', onclick: async () => guncelle(await cagir('beceri-sil', b.ad)) }, 'Unut')))) : h('p.soluk', {}, 'Bir işi başarınca tarifini buraya yazar ve sonra daha hızlı yapar.'),
       h('h2', {}, 'Veri klasörü'), h('p', {}, 'Her şey bilgisayarında, bu klasörde durur: ', h('code', {}, D.klasor)), h('p.soluk', {}, `Kendi veri setinde ${D.ornekSayisi} konuşma örneği var. Cevaplarına “İyi” ya da “Olmadı” dedikçe buna göre öğrenir.`), h('button', { type: 'button', onclick: () => cagir('klasor-ac') }, 'Klasörü aç'),
     ];
@@ -124,7 +134,7 @@ const SEKME = {
         if (A.asistan.rutinler.some(t => PetMoves.normalize(t.ad) === PetMoves.normalize(isim))) return bildir('Bu adda bir rutin zaten var.', true);
         alt('asistan', { rutinler: [...A.asistan.rutinler, { ad: isim, hedefler }] }); ciz(); bildir(`“${isim}” rutini hazır`);
       } }, ad, hedef, h('button', {}, 'Ekle')),
-      h('h2', {}, 'Neler diyebilirsin?'), h('ul', {}, [['Hava nasıl? Yarın hava nasıl?', 'Hava durumu'], ['25 dakika odaklan', 'Süre bitene kadar seni rahatsız etmez'], ['Seçili yazıyı oku', 'Seçtiğin yazıyı sesli okur'], ['Sonraki şarkı, müziği durdur', 'Müziği yönetir'], ['450’nin yüzde 20’si kaç?', 'Hesap yapar'], ['Bilgisayarın durumu nasıl?', 'Bellek, disk ve pil'], ['Zar at, yazı tura, taş kağıt makas', 'Oyun oynar'], ['Bilgisayarı kilitle', 'Ekranı kilitler']].map(([a, b]) => h('li', {}, h('b', {}, a), h('span', {}, b)))),
+      h('h2', {}, 'Neler diyebilirsin?'), h('ul', {}, [['Öğrenme modunu aç', 'Bilgisayarına bakıp seni tanımaya çalışır'], ['Blender rehberini öğren', 'Rehberi indirir, sorularına oradan cevap verir'], ['Hava nasıl? Yarın hava nasıl?', 'Hava durumu'], ['25 dakika odaklan', 'Süre bitene kadar seni rahatsız etmez'], ['Seçili yazıyı oku', 'Seçtiğin yazıyı sesli okur'], ['Sonraki şarkı, müziği durdur', 'Müziği yönetir'], ['450’nin yüzde 20’si kaç?', 'Hesap yapar'], ['Bilgisayarın durumu nasıl?', 'Bellek, disk ve pil'], ['Zar at, yazı tura, taş kağıt makas', 'Oyun oynar'], ['Bilgisayarı kilitle', 'Ekranı kilitler']].map(([a, b]) => h('li', {}, h('b', {}, a), h('span', {}, b)))),
     ];
   }],
   izin: ['İzinler', () => [
@@ -199,6 +209,12 @@ function deneCiz(o) {
     !A.anahtarVar && h('small', {}, 'Gemini anahtarı yok: adını, saati ve basit işleri anlar, sohbet edemez.') || '');
   if (o.bitti) dene = null;
 }
-petpi.dinle(async o => { if (o.tip === 'mikrofon') return deneCiz(o);  if (o.tip === 'guncelleme') $('#guncelle').textContent = `İndiriliyor %${o.yuzde}`; if (o.tip === 'durum') { const d = await petpi.cagir('ayar-getir'); D.durum = d.durum; D.calisiyor = d.calisiyor; yan();
+petpi.dinle(async o => {
+  if (o.tip === 'ogrenme') {
+    if (o.bitti || (o.adim && !D.ogrenme.calisiyor)) { D = { ...D, ...(({ ogrenme, bilgiler, durum }) => ({ ogrenme, bilgiler, durum }))(await petpi.cagir('ayar-getir')) }; if (sekme === 'hafiza') ciz(); }
+    else { D.ogrenme.adim = o.adim; const e = $('#ogrenmeAdim'); if (e && o.adim) e.textContent = o.adim + '…'; }
+    return;
+  }
+  if (o.tip === 'mikrofon') return deneCiz(o);  if (o.tip === 'guncelleme') $('#guncelle').textContent = `İndiriliyor %${o.yuzde}`; if (o.tip === 'durum') { const d = await petpi.cagir('ayar-getir'); D.durum = d.durum; D.calisiyor = d.calisiyor; yan();
   if (A.gizlilik !== d.ayarlar.gizlilik && bekleyen.gizlilik === undefined) { A.gizlilik = d.ayarlar.gizlilik; if (sekme === 'izin') ciz(); } } });
 yukle().then(() => { $('#petAdi').value = A.petAdi; kar.setLook(A.gorunum); kar.speed = A.canlilik.animasyonHizi; (function d() { if (!document.hidden) kar.draw(performance.now()); setTimeout(d, kar.busy ? 33 : 80); })(); });

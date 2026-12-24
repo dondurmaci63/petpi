@@ -58,6 +58,8 @@ function parse(text, ayarlar, { oyun = false, now = Date.now() } = {}) {
   if (/^zar( at| atalım| atsana)?$/.test(t)) return { tur: 'zar' };
   if (/^taş k[aâ]ğıt makas( oynayalım| oynayalım mı| oyna)?$/.test(t)) return { tur: 'tkm' };
   if (/^(seçtiğimi|seçtiğim yeri|seçtiğim yazıyı|seçili yazıyı|seçili metni|seçili yeri) (oku|seslendir)$/.test(t)) return { tur: 'secili' };
+  if (/^(öğrenme modu(nu)?( aç| başlat| çalıştır)?|(beni|bilgisayarımı) (öğren|tanı|analiz et)|bilgisayarımı tara)$/.test(t)) return { tur: 'ogrenme' };
+  if ((m = ham.match(/^(.{2,60}?)\s+rehberini\s+(?:öğren|indir|çalış)[.!]*$/iu))) return { tur: 'ogrenme', ad: m[1] };
   if ((m = t.match(/^gizlilik modu(?:nu)?(?: (aç|kapat))?$/)) || (m = t.match(/^(?:beni|bizi) (dinleme)$/))) return { tur: 'gizlilik', acik: m[1] === 'kapat' ? false : true };
   if (/kaç|eder|hesapla|=|[+*×÷]|(^|\s)(artı|eksi|çarpı|bölü|kere)\s/i.test(ham) && (m = hesapla(ham)) !== null) return { tur: 'hesap', sonuc: m };
   if ((m = t.match(/^(\d+|on beş|\p{L}+) (saniye|dakika|saat) sonra (.+?) ?(?:hatırlat|diye hatırlat|hatırlatır mısın)$/u))) {

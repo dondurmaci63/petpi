@@ -26,6 +26,7 @@ const DEFAULTS = {
   beceriler: [],
   hatirlaticilar: [],
   yapilacaklar: [],
+  ogrenme: { son: 0, reddedilen: [] },
 };
 
 const README = `PetPi veri klasörü
@@ -37,11 +38,13 @@ beceriler.json        Öğrendiği iş tarifleri
 hatirlaticilar.json   Kurduğun hatırlatıcılar
 notlar.md             Aldırdığın notlar
 yapilacaklar.json     Yapılacaklar listen
+ogrenme.json          Öğrenme modunun son çalışması ve yanlış bulduğun tahminler
 islemler.jsonl        Petinin senin için yaptığı son işlerin günlüğü
 dosyalar/             Petinin senin için oluşturduğu dosyalar
 sohbetler/            Aylık sohbet geçmişi
 yedekler/             Her güncellemeden önce alınan son 3 yedek
 veri-seti/            Kendi öğrenme veri seti: ornekler.jsonl (soru, cevap, kullandığı araçlar, puan)
+veri-seti/rehberler/  Öğrenme modunda indirdiği program rehberleri
 
 Bu klasörü silersen petin her şeyi unutur. Yedeklemek için klasörü kopyalaman yeterli.
 `;
@@ -144,7 +147,11 @@ class Store {
     this.save('profil');
     return true;
   }
-  removeFact(id) { this.profil.bilgiler = this.profil.bilgiler.filter(b => b.id !== id); this.save('profil'); }
+  removeFact(id) {
+    const b = this.profil.bilgiler.find(x => x.id === id);
+    if (b?.kaynak === 'öğrenme modu') { this.ogrenme.reddedilen = [...this.ogrenme.reddedilen, b.metin].slice(-100); this.save('ogrenme'); } // yanlış tahmin bir daha yapılmaz
+    this.profil.bilgiler = this.profil.bilgiler.filter(b => b.id !== id); this.save('profil');
+  }
   addSkill(ad, tetikleyici, adimlar) {
     const s = { ad: String(ad).slice(0, 80), tetikleyici: String(tetikleyici).slice(0, 200), adimlar: String(adimlar).slice(0, 1500), zaman: new Date().toISOString() };
     const i = this.beceriler.findIndex(b => normalize(b.ad) === normalize(s.ad));
