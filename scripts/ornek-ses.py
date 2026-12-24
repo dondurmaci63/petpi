@@ -8,8 +8,8 @@ def soyle(metin):
         return w.getframerate(), array('h', w.readframes(w.getnframes()))
 
 hiz, siradan = soyle('Bugün hava çok güzel.')
-_, seslen = soyle('Pati, saat kaç?')
+seslen = [soyle('Pati, saat kaç?')[1] for _ in range(4)]  # yapay ses her seferinde biraz farklı söyler
 sus = lambda sn: array('h', (int(random.gauss(0, 12)) for _ in range(int(hiz * sn))))
-for ad, ses in (('konusma', sus(3) + siradan + sus(2) + seslen + sus(8)), ('sessiz', sus(20))):
+for ad, ses in (('konusma', sum((sus(8) + s for s in seslen), sus(3) + siradan) + sus(4)), ('sessiz', sus(20))):
     with wave.open(ad + '.wav', 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(hiz); w.writeframes(ses.tobytes())
