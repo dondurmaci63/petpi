@@ -29,6 +29,9 @@ jobs:
           curl -fsSL --retry 5 --retry-all-errors -o m.zip https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip
           echo "8c8d07cec1bce31add14967c16891c84152cdf76d391e33c08278119b9ea96e5  m.zip" | sha256sum -c
           python -m zipfile -e m.zip . && mkdir -p dinleme && tar czf dinleme/model.tar.gz vosk-model-small-tr-0.3
+      - name: Dinleme sözlüğünü çıkar
+        shell: bash
+        run: tar xzOf dinleme/model.tar.gz vosk-model-small-tr-0.3/Gr.fst | node scripts/kelimeler.js dinleme/kelimeler.txt
       - run: npm run kur
       - name: Kur, aç ve ekranını çek
         shell: powershell

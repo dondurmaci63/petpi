@@ -32,8 +32,8 @@ const Mikrofon = {
         await new Promise(r => setTimeout(r, 50));
         an.getFloatTimeDomainData(buf);
         const rms = Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / buf.length), t = performance.now() - t0;
-        if (t < 300) { taban = Math.min(taban, rms); continue; }
-        const ses = rms > Math.max(.012, Math.min(taban, .03) * 2.5);
+        taban = Math.min(taban, rms); if (t < 300) continue;
+        const ses = rms > Math.max(.004, Math.min(taban, .03) * 2.5);
         seviye(Math.min(1, rms * 8));
         if (ses) { konustu++; son = t; }
         if (konustu > 2 ? t - son > 1300 || t > 30000 : t > 7000) break;

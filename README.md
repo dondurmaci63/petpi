@@ -11,7 +11,7 @@ Windows ekranında yaşayan, sesli konuşan, seni tanıyan ve bilgisayarda iş y
 Ctrl+Alt+Boşluk konuşmayı başlatır, Ctrl+Alt+S yaptığı her şeyi durdurur, Ctrl+Alt+G gizlilik modunu açıp kapatır.
 
 ## Seslenince cevap
-Pet bilgisayarın ve kulaklığın mikrofonunu sürekli dinler. "Pati, saat kaç?" gibi bir cümleye cevap verir, yalnızca adını söylersen "Efendim?" deyip seni bekler. Konuşma, [Vosk](https://alphacephei.com/vosk/) küçük Türkçe modeliyle bu bilgisayarda yazıya dökülür ve kaydedilmez. Google'a yalnızca pete seslenilen cümleler ve adı duyar gibi olduğu cümleler gider. Adını duymakta zorlanırsa sağ tık menüsündeki **Adını sesinden öğret** ile üç kez seslen. Dinleme aynı menüden ya da **Kişilik ve ses** sekmesinden kapatılır.
+Pet bilgisayarın ve kulaklığın mikrofonunu sürekli dinler. Adını duyduğu anda dinleme moduna geçer: "Pati, saat kaç?" dersen cevap verir, yalnızca adını söylersen "Efendim?" der ve sıradaki cümleni adını tekrar etmeden dinler. Konuşma, [Vosk](https://alphacephei.com/vosk/) küçük Türkçe modeliyle bu bilgisayarda yazıya dökülür ve kaydedilmez. Google'a yalnızca pete seslenilen cümleler ve adı duyar gibi olduğu cümleler gider. Seni duymuyorsa **Kişilik ve ses** sekmesindeki **Mikrofonu dene** düğmesi sesinin gelip gelmediğini ve ne duyduğunu gösterir. Adını duymakta zorlanırsa sağ tık menüsündeki **Adını sesinden öğret** ile üç kez seslen. Dinleme aynı menüden ya da **Kişilik ve ses** sekmesinden kapatılır.
 
 ## Ekran okuma ve güvenlik
 **İzinler** sekmesinde ekrana bakma kapalı, her seferinde sor ya da açık olarak seçilir. "Ekranıma bak" ya da "seçili yazıyı oku" demen o iş için izin sayılır.

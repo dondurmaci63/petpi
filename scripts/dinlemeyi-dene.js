@@ -19,6 +19,9 @@ const yuk = async (ad, sn) => { const a = olc(); await bekle(sn * 1000); const b
   for (; !/Saat \d/.test(kayit()); await bekle(1000)) assert(Date.now() - t < 120e3, 'pete seslenildi ama cevap gelmedi: ' + kayit());
   console.log(`cevap verdi (${Math.round((Date.now() - t) / 1000)} sn)`); await yuk('Konuşma sürerken', 50);
   const k = kayit(); console.log(k); assert.match(k, /saat kaç/i); assert.doesNotMatch(k, /hava|güzel/i); kapat();
+  fs.rmSync(sohbet, { recursive: true, force: true }); const t2 = Date.now(); ac('kisik.wav');
+  for (; !/Saat \d/.test(kayit()); await bekle(1000)) assert(Date.now() - t2 < 120e3, 'kısık sesle seslenildi ama cevap gelmedi: ' + kayit());
+  console.log(`kısık sese cevap verdi (${Math.round((Date.now() - t2) / 1000)} sn)`); await bekle(3000); kapat();
   const once = kayit(); ac('sessiz.wav'); await bekle(25000); // model bu kez önbellekten açılır
   const mb = await yuk('Sessizken dinlerken', 30); assert.equal(kayit(), once); assert(mb < 700, 'bellek çok yüksek'); kapat();
   process.exit(0);

@@ -24,7 +24,7 @@
     const id = Object.keys(MOVES).find(k => k === n || normalize(MOVES[k].ad) === n);
     return id ? [id] : null;
   }
-  const normalize = t => String(t || '').toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const normalize = t => String(t || '').toLocaleLowerCase('tr').replace(/\u0307/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
   const api = { MOVES, resolve, normalize };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.PetMoves = api;
 })(globalThis);

@@ -71,6 +71,19 @@ test('adıyla seslenince anlar, sıradan konuşmada susar', () => {
   assert.equal(sade('hey fatih'), 'fatih'); assert.equal(sade('evet'), ''); assert.equal(sade('bugün hava çok güzel'), '');
 });
 
+test('sözlükte olmayan adı benzer sözlerden yakalar', () => {
+  const { varyant, seslenme } = require('../src/shared/ad'), S = 'kati parti pat patik zati i i̇nci hadi bugün saat kaç luka kuna suna'.split(' ');
+  const v = varyant('Pati', S), w = (...l) => l.map(([word, start, end]) => ({ word, start, end })), dene = (metin, sozler, adMetni, adSozler, ad = 'Pati', x = v) => seslenme({ metin, sozler, adMetni, adSozler }, ad, [], x);
+  assert(v.sozler.includes('patik') && v.sozler.includes('bugün') && v.sozler.includes('[unk]')); assert.equal(v.kabul.get('pat i'), true); assert.equal(v.kabul.get('patik'), false); assert(!v.kabul.has('hadi'));
+  assert.deepEqual(dene('partiyi saat kaç', w(['partiyi', .7, 1.26], ['saat', 1.41, 1.92], ['kaç', 1.92, 2.4]), 'pat i saat', w(['pat', .7, .96], ['i', .96, 1.2], ['saat', 1.4, 1.9])), { komut: 'saat kaç', emin: true });
+  assert.equal(dene('fatih i̇yi', w(['fatih', .5, .8], ['i̇yi', .84, 1.05]), 'patik', w(['patik', .5, .85])).komut, ''); // adın son hecesi komut sanılmaz
+  assert.equal(dene('partiyi', w(['partiyi', 8.35, 8.89]), 'pat', w(['pat', 8.35, 8.62])).komut, '');
+  assert.equal(seslenme({ metin: 'fatih i̇yi', sozler: w(['fatih', .54, .84], ['i̇yi', .84, 1.05]), adMetni: 'i', adSozler: w(['i', .78, .87]) }, 'Pati', ['fatih'], v).komut, '');
+  assert.equal(dene('bugün hava güzel', [], 'bugün', w(['bugün', .5, 1])), null); assert.equal(dene('', [], '', []), null);
+  const i = varyant('İnci', S); assert(i.sozler.includes('i̇nci')); assert.equal(dene('', [], 'i̇nci', w(['i̇nci', .5, 1]), 'İnci', i).emin, true); // sözlükteki birleşik noktalı yazım
+  assert.equal(varyant('Qxz', S), null);
+});
+
 test('güvenlik kuralları', async () => {
   const g = require('../src/main/guvenlik'), { ayarDenetle } = require('../src/main/denetle'), a = structuredClone(require('../src/main/store').DEFAULTS.ayarlar);
   assert(g.isHidden({ baslik: 'Ziraat BANKASI - Chrome' }, a.gizliPencereler)); assert(!g.isHidden({ baslik: 'Belge - Word' }, a.gizliPencereler));

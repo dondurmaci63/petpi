@@ -21,7 +21,7 @@ if (!app.requestSingleInstanceLock()) app.exit(0);
 app.setAppUserModelId('com.petpi.app');
 // Ses tanıma modeli arka plan işçisine bu adresten verilir (file:// oradan okunamıyor)
 protocol.registerSchemesAsPrivileged([{ scheme: 'petpi', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
-const MODEL = app.isPackaged ? path.join(process.resourcesPath, 'dinleme', 'model.tar.gz') : path.join(__dirname, '..', '..', 'dinleme', 'model.tar.gz');
+const DINLEME = app.isPackaged ? path.join(process.resourcesPath, 'dinleme') : path.join(__dirname, '..', '..', 'dinleme');
 
 const DIR = (!app.isPackaged && process.env.PETPI_VERI) || path.join(os.homedir(), 'PetPi');
 const ILK = !fs.existsSync(DIR);
@@ -379,6 +379,9 @@ const SETTINGS = {
   'windows-sesleri': () => shell.openExternal('ms-settings:speech'),
   'ses-dene': ses => brain.speak(`Merhaba, ben ${store.ayarlar.petAdi}. Sesim böyle, beğendin mi?`, ses),
   'ad-ogret': () => { const yeni = !pet; startPet(); setTimeout(ogret, yeni ? 6000 : 0); },
+  'mikrofon-dene': () => { const yeni = !pet; startPet(); setTimeout(() => say({ tip: 'dene' }), yeni ? 3000 : 0); },
+  'mikrofon-ayari': () => shell.openExternal('ms-settings:sound'),
+  'mikrofon-izni': () => shell.openExternal('ms-settings:privacy-microphone'),
   calistir: () => { startPet(); settings?.close(); },
   durdur: () => { stopPet(); },
   'guncelleme-denetle': () => updater.denetle().catch(e => { console.error('güncelleme:', e.message); return null; }),
@@ -408,17 +411,20 @@ const PET = {
     if (/^(dur|sus|iptal|vazgeç|yeter|hayır|yapma|olmaz)$/.test(normalize(komut))) { handleUserText(komut); return ''; }
     if (busy && !asking) { say({ tip: 'adim', metin: 'Elimde bir iş var. Bırakmamı istersen adımı söyleyip "dur" de.' }); return ''; }
     const i = local.parse(komut, store.ayarlar, { oyun: Date.now() < oyunBitis });
+    if (!getKey() && !asking && !emin && !i) { say({ tip: 'adim', metin: `“${komut}” duydum. Bunu yapabilmem için Ayarlardaki Zekâ bölümüne ücretsiz anahtarını ekle.` }); return ''; }
     if (!asking && (!getKey() || (emin && i && KESIN.has(i.tur) && !i.sehir))) { handleUserText(komut); return ''; }
     if (!getKey()) return ''; // onay bekleniyor: düğme ekranda duruyor
     try {
       const t = await brain.transcribe(ses);
       if (!t || (!emin && !PetAd.cagri(t, store.ayarlar.petAdi))) return 'degil';
-      komut = PetAd.ayikla(t, store.ayarlar.petAdi) || komut;
-    } catch (e) { console.error('döküm:', e.message); if (asking) return ''; }
+      komut = PetAd.ayikla(t, store.ayarlar.petAdi);
+      if (!komut) return 'efendim'; // yalnızca seslenmiş
+    } catch (e) { console.error('döküm:', e.message); if (asking) return ''; if (!komut) return 'efendim'; }
     say({ tip: 'duydum', metin: komut }); handleUserText(komut); return '';
   },
   seslenildi: () => { setSleep(false); clearInterval(walk); walk = null; say({ tip: 'yuru', acik: false }); if (!visible) showPet(true); life.change({ ilgi: 3 }); lastTalk = Date.now(); },
   mikrofonlar: l => { mikler = (Array.isArray(l) ? l : []).slice(0, 12).map(x => String(x).slice(0, 120)); tellSettings({ tip: 'durum' }); },
+  'mikrofon-durum': o => tellSettings({ ...o, tip: 'mikrofon' }),
   'ad-ogrenildi': l => {
     const ad = store.ayarlar.petAdi, s = store.ayarlar.seslenme;
     store.updateSettings({ seslenme: { ad, duyulan: [...new Set([...(s.ad === ad ? s.duyulan : []), ...l.map(PetAd.sade).filter(x => x && !PetAd.cagri(x, ad))])].slice(-8) } });
@@ -458,7 +464,7 @@ app.on('second-instance', openSettings);
 app.on('window-all-closed', () => {}); // karakter ya da ayar kapanınca kararı kendimiz veriyoruz
 app.on('will-quit', () => { globalShortcut.unregisterAll(); helper.stop(); store.flush(); });
 app.whenReady().then(() => {
-  protocol.handle('petpi', async () => { try { return new Response(await fs.promises.readFile(MODEL), { headers: { 'access-control-allow-origin': '*' } }); } catch { return new Response('', { status: 404 }); } });
+  protocol.handle('petpi', async r => { try { return new Response(await fs.promises.readFile(path.join(DINLEME, new URL(r.url).pathname === '/kelimeler.txt' ? 'kelimeler.txt' : 'model.tar.gz')), { headers: { 'access-control-allow-origin': '*' } }); } catch { return new Response('', { status: 404 }); } });
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(perm === 'media' && wc === pet?.webContents && !(d.mediaTypes || []).includes('video')));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === 'media' && !!pet && wc === pet.webContents);
   screen.on('display-metrics-changed', () => { if (pet && !drag) { const b = pet.getBounds(); placePet(b.x, b.y); } });

@@ -11,7 +11,7 @@ function h(tag, props, ...ic) {
   for (const k in props) k.startsWith('aria') || k === 'role' ? e.setAttribute(k.replace(/^aria(?=[A-Z])/, 'aria-').toLowerCase(), props[k]) : (e[k] = props[k]);
   e.append(...ic.flat().filter(x => x !== null && x !== undefined && x !== false)); return e;
 }
-let bt;
+let bt, dene = null;
 function bildir(m, hata) { const b = $('#bildirim'); b.textContent = m; b.className = hata ? 'hata' : ''; b.hidden = false; clearTimeout(bt); bt = setTimeout(() => { b.hidden = true; }, hata ? 7000 : 2500); }
 const cagir = (ad, v) => petpi.cagir(ad, v).catch(e => { bildir(e.message, true); throw e; });
 let kt, bekleyen = {};
@@ -54,6 +54,8 @@ const SEKME = {
       h('h2', {}, 'Seslenince cevap'),
       kutu('Adını söyleyince cevap versin', 'Bilgisayarın ve kulaklığın mikrofonunu sürekli dinler. Dinleme bu bilgisayarda yapılır, kaydedilmez. Yalnızca ona seslendiğin ya da adını duyar gibi olduğu cümle Google’a gider.', s.adiyla, v => { alt('ses', { adiyla: v }); ciz(); }),
       s.adiyla && satir('Adını sesinden öğret', h('button', { type: 'button', onclick: async () => { await gonder(); await cagir('ad-ogret'); bildir('Karakterinin yanındaki yazıyı izle.'); } }, 'Öğret'), 'Seslendiğinde duymuyorsa üç kez söyleyip öğret'),
+      s.adiyla && satir('Mikrofonu dene', h('button', { type: 'button', onclick: async () => { await gonder(); dene = { bas: Date.now(), enYuksek: 0 }; ciz(); await cagir('mikrofon-dene'); } }, 'Dene'), 'Sesin geliyor mu, ne duyuyor, buradan bak'),
+      s.adiyla && dene && h('div.deneme', { id: 'deneme' }, h('p', {}, 'Hazırlanıyor…')),
       s.adiyla && (A.mikler || []).map(m => kutu(m, /bluetooth|hands-free|airpods|buds/i.test(m) ? 'Bluetooth kulaklıkta mikrofon açıkken müzik kalitesi düşebilir.' : '', !s.kapaliMikler.includes(m), v => alt('ses', { kapaliMikler: v ? A.ses.kapaliMikler.filter(x => x !== m) : [...A.ses.kapaliMikler, m] }))),
       satir('Ses kaynağı', secenek({ windows: 'Windows sesi', gemini: 'Gemini sesi' }, s.motor, v => alt('ses', { motor: v })), s.motor === 'gemini' ? 'Daha doğal, günlük ücretsiz sınırı var' : 'Sınırsız, internetsiz çalışır'),
       s.motor === 'gemini' ? satir('Ses', secenek(Object.fromEntries(G.map(x => [x, x])), s.geminiSesi, v => alt('ses', { geminiSesi: v })))
@@ -185,6 +187,18 @@ $('#guncelle').onclick = async e => {
   b.disabled = false;
 };
 cagir('guncelleme-denetle').then(s => { if (s && !$('#guncelle').disabled) { $('#guncelle').textContent = `Güncelle: ${s} çıktı`; $('#guncelle').classList.add('yeni'); } });
-petpi.dinle(async o => { if (o.tip === 'guncelleme') $('#guncelle').textContent = `İndiriliyor %${o.yuzde}`; if (o.tip === 'durum') { const d = await petpi.cagir('ayar-getir'); D.durum = d.durum; D.calisiyor = d.calisiyor; yan();
+// Mikrofon denemesinin canlı görüntüsü
+function deneCiz(o) {
+  const k = $('#deneme'); if (!dene || !k) return;
+  dene.enYuksek = Math.max(dene.enYuksek, ...o.mikler.map(m => m.ses));
+  const d = o.duyulan, sure = Date.now() - dene.bas, dugme = (y, ad) => h('button', { type: 'button', onclick: () => cagir(ad) }, y);
+  const not = A.gizlilik ? ['Gizlilik modu açık, bu yüzden dinlemiyor.'] : !o.mikler.length ? (sure < 8000 ? ['Mikrofon açılıyor…'] : ['Açık mikrofon yok. Aşağıdan birini aç ya da Windows iznine bak. ', dugme('Mikrofon izni', 'mikrofon-izni')])
+    : !o.hazir ? ['Dinleme hazırlanıyor…'] : dene.enYuksek < .0018 && sure > 6000 ? ['Sesin gelmiyor. Windows’ta mikrofon kısık, kapalı ya da yanlış seçilmiş olabilir. ', dugme('Ses ayarları', 'mikrofon-ayari')]
+      : d ? [`Duyduğu: “${d.metin || '…'}” `, h('b', {}, d.ad ? 'Ona seslendiğini anladı.' : 'Adını duymadı.')] : [`Şimdi seslen: “${A.petAdi}, saat kaç?”`];
+  k.replaceChildren(...o.mikler.map(m => h('div', {}, h('small', {}, m.ad || 'Mikrofon'), h('meter', { min: 0, max: 1, value: Math.max(0, Math.min(1, (20 * Math.log10(m.ses + 1e-6) + 70) / 60)) }))), h('p', {}, ...(o.bitti && !d ? ['Deneme bitti. Yeniden denemek için düğmeye bas.'] : not)),
+    !A.anahtarVar && h('small', {}, 'Gemini anahtarı yok: adını, saati ve basit işleri anlar, sohbet edemez.') || '');
+  if (o.bitti) dene = null;
+}
+petpi.dinle(async o => { if (o.tip === 'mikrofon') return deneCiz(o);  if (o.tip === 'guncelleme') $('#guncelle').textContent = `İndiriliyor %${o.yuzde}`; if (o.tip === 'durum') { const d = await petpi.cagir('ayar-getir'); D.durum = d.durum; D.calisiyor = d.calisiyor; yan();
   if (A.gizlilik !== d.ayarlar.gizlilik && bekleyen.gizlilik === undefined) { A.gizlilik = d.ayarlar.gizlilik; if (sekme === 'izin') ciz(); } } });
 yukle().then(() => { $('#petAdi').value = A.petAdi; kar.setLook(A.gorunum); kar.speed = A.canlilik.animasyonHizi; (function d() { if (!document.hidden) kar.draw(performance.now()); setTimeout(d, kar.busy ? 33 : 80); })(); });

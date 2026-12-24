@@ -1,4 +1,4 @@
-/* global petpi, Character, Mikrofon, Konusma, Kulak, PetAd */
+/* global petpi, Character, PetMoves, Mikrofon, Konusma, Kulak, PetAd */
 const $ = id => document.getElementById(id), cv = $('tuval'), pet = new Character(cv), st = pet.state;
 let ayar = null, sonSes = false, gizle = 0, gorunur = true, sonId = null, mesgul = false, onayId = null, sira = 0, durakla = false, bosta = false, onayAn = 0;
 
@@ -10,7 +10,7 @@ function uygula(o) {
   document.body.classList.toggle('gizlilik', ayar.gizlilik); $('kulak').title = ayar.gizlilik ? 'Gizlilik modu açık' : 'Adını söylemeni bekliyor';
   kulakAyarla();
 }
-const kulakAyarla = () => Kulak.ayarla(ayar.ses.adiyla && !ayar.gizlilik && !durakla, ayar.ses.kapaliMikler);
+const kulakAyarla = () => Kulak.ayarla(ayar.ses.adiyla && !ayar.gizlilik && !durakla, ayar.ses.kapaliMikler, ayar.petAdi);
 // Boştayken yavaş, hareket ederken akıcı çizer; işlemciyi yormaz.
 function dongu() {
   const ciz = gorunur && !durakla;
@@ -34,61 +34,99 @@ async function konus(o) {
   balon(o.metin, { id: o.id, sure: o.kalici ? 120000 : okuma(o.metin) + 4000 });
   if (o.soru) yaziAc(true);
   if (ayar.ses.konussun && !o.sessiz && gorunur) {
-    if (st.dinliyor) Mikrofon.kes();
+    if (kayitta) Mikrofon.kes();
+    komutKapat();
     await Konusma.soyle(o.metin, o.yerel ? { ...ayar.ses, motor: 'windows' } : ayar.ses, async t => o.yerel ? null : petpi.cagir('seslendir', t), () => { if (no === sira) { st.konusuyor = true; clearTimeout(gizle); } });
     if (no !== sira) return;
     st.konusuyor = false; soz.bitis = performance.now(); durum();
     if (!o.kalici) kapat(o.id ? 7000 : 3500);
   }
-  if (o.cevap && sonSes && ayar.ses.surekliSohbet) dinle();
+  if (o.cevap && sonSes && ayar.ses.surekliSohbet) komutBekle();
 }
-function sus() { sira++; if (st.konusuyor) soz.bitis = performance.now(); Konusma.sus(); st.konusuyor = false; Mikrofon.kes(); sonSes = false; durum(); }
+function sus() { sira++; if (st.konusuyor) soz.bitis = performance.now(); Konusma.sus(); st.konusuyor = false; Mikrofon.kes(); komutKapat(); sonSes = false; durum(); }
 
 async function dinle(mikrofon) {
-  if (st.dinliyor) return Mikrofon.bitir();
+  if (kayitta) return Mikrofon.bitir();
+  if (!ayar.anahtarVar && Kulak.mikler.size) { sus(); return komutBekle(); } // anahtarsız da bu bilgisayarda anlar
+  komutKapat(); duydu(false);
   sira++; Konusma.sus(); st.konusuyor = false;
   if (typeof mikrofon !== 'string') mikrofon = undefined; // düğmeden gelen olay
-  st.dinliyor = true; st.uyuyor = false; durum(); if (!onayId) balon('Dinliyorum…', { adim: true });
+  kayitta = true; st.uyuyor = false; durum(); if (!onayId) balon('Dinliyorum…', { adim: true });
   let kayit = null, hata = null;
   try { kayit = await Mikrofon.dinle(v => document.body.style.setProperty('--seviye', v), mikrofon); } catch (e) { hata = e; }
-  st.dinliyor = false; durum();
+  kayitta = false; durum();
   if (hata) return balon(hata.name === 'NotFoundError' ? 'Mikrofon bulamadım. Takılı mı?' : hata.name === 'NotAllowedError' ? 'Mikrofon izni yok. Windows Ayarlar > Gizlilik > Mikrofon bölümünden masaüstü uygulamalarına izin ver.' : 'Mikrofonu açamadım: ' + hata.message, { sure: 9000 });
   if (!kayit) { sonSes = false; if (!onayId) $('balon').hidden = true; return; }
   sonSes = true; st.dusunuyor = true; if (!onayId) balon('Anlamaya çalışıyorum…', { adim: true });
   const t = await petpi.cagir('ses', kayit).catch(() => '');
   if (!t) { sonSes = false; st.dusunuyor = mesgul; durum(); }
 }
-function durum() { Kulak.durakli = st.dinliyor; document.body.classList.toggle('dinliyor', st.dinliyor); document.body.classList.toggle('mesgul', mesgul || st.konusuyor); $('dur').hidden = !(mesgul || st.konusuyor); }
+function durum() { Kulak.durakli = kayitta; st.dinliyor = kayitta || adDuyuldu || !!komutAn; document.body.classList.toggle('dinliyor', st.dinliyor); document.body.classList.toggle('mesgul', mesgul || st.konusuyor); $('dur').hidden = !(mesgul || st.konusuyor); }
 
 // --- Seslenince cevap ---
-let soz = { metin: '', bitis: 0 }, ders = null;
+// kayitta: düğmeyle kayıt sürüyor. adDuyuldu: cümlede adı geçti, cümlenin bitmesi bekleniyor. komutAn: adı söylendi, sıradaki cümle komut.
+let soz = { metin: '', bitis: 0 }, ders = null, kayitta = false, adDuyuldu = false, komutAn = 0, komutSaat = 0, sonDuyulan = null;
 const duyulan = () => (ayar.seslenme.ad === ayar.petAdi ? ayar.seslenme.duyulan : []);
-const cagriMi = metin => PetAd.cagri(metin, ayar.petAdi, duyulan());
+const EFENDIM = ['Efendim?', 'Buyur?', 'Buradayım!'];
+const cagriMi = s => (komutAn ? { komut: s.metin.replace(/^(efendim|buyur|buradayım) ?/, ''), emin: true } : PetAd.seslenme(s, ayar.petAdi, duyulan(), Kulak.varyant));
 // Hoparlörden kendi sesini duyup kendine cevap vermesin
-const kendiSesi = basla => (st.konusuyor || basla < soz.bitis + 400) && (PetAd.bul(soz.metin, ayar.petAdi) || duyulan().some(d => PetAd.bul(soz.metin, d)));
-const duydu = acik => document.body.classList.toggle('duydu', acik);
+const kendiSesi = basla => !komutAn && (st.konusuyor || basla < soz.bitis + 400) && (PetAd.bul(soz.metin, ayar.petAdi) || duyulan().some(d => PetAd.bul(soz.metin, d)) || PetMoves.normalize(soz.metin).split(' ').some(w => Kulak.varyant?.kabul.has(w)));
+function duydu(acik) { if (acik === adDuyuldu) return; adDuyuldu = acik; document.body.classList.toggle('duydu', acik); durum(); }
+const balonKapat = () => { if (!onayId && !mesgul) $('balon').hidden = true; };
+// Adını duyduğu an: dinleme duruşu ve balon. Tını çalmaz, hoparlörden mikrofona karışıp komutu bozar.
+function kulakKesil() {
+  st.uyuyor = false; duydu(true);
+  if (!onayId) balon('Dinliyorum…', { adim: true });
+}
+function komutKapat() { clearTimeout(komutSaat); if (komutAn) { komutAn = 0; durum(); } }
+// Sıradaki cümleyi adını söylemeden de dinler. Sürekli dinleme kapalıysa düğmedeki gibi kayıt alır.
+function komutBekle() {
+  if (!Kulak.mikler.size) return dinle();
+  clearTimeout(komutSaat); komutAn = performance.now(); durum();
+  if (!onayId) balon('Dinliyorum…', { adim: true });
+  komutSaat = setTimeout(function son() {
+    if (Kulak.parca && performance.now() - komutAn < 25000) { komutSaat = setTimeout(son, 500); return; } // cümlesi bitsin
+    komutKapat(); sonSes = false; balonKapat();
+  }, 8000);
+}
+// Yalnızca adını duydu: cevap verip komutu bekler
+async function efendim() {
+  const no = ++sira, m = EFENDIM[no % 3];
+  if (!onayId) balon(m, { adim: true });
+  if (ayar.ses.konussun) { st.konusuyor = true; soz = { metin: m, bitis: 0 }; await Konusma.soyle(m, { ...ayar.ses, motor: 'windows' }, async () => null, () => {}); if (no !== sira) return; st.konusuyor = false; soz.bitis = performance.now(); }
+  komutBekle();
+}
 Kulak.olay = {
   durum: (acik, mikler) => { document.body.classList.toggle('kulak', acik); petpi.cagir('mikrofonlar', mikler); },
   hata: m => balon(m, { sure: 12000 }),
-  aday: (metin, basla) => { const c = !ders && !kendiSesi(basla) && cagriMi(metin); if (c) duydu(true); return !!c; },
+  aday: s => {
+    if (ders || kendiSesi(s.basla)) return null;
+    const c = cagriMi(s);
+    if (c && !adDuyuldu && !komutAn) kulakKesil();
+    return c;
+  },
+  birakti: () => { duydu(false); if (!komutAn && !kayitta) balonKapat(); },
   bitti: async s => {
-    duydu(false);
+    const acildi = adDuyuldu; duydu(false);
     if (ders) return dersAl(s.metin);
-    if (st.dinliyor || kendiSesi(s.basla)) return;
-    const c = cagriMi(s.metin);
-    if (!c) return;
+    if (kayitta) return;
+    const kendi = kendiSesi(s.basla); let c = kendi ? null : cagriMi(s);
+    // Cümle sürerken adını net duyup sonunda başka bir şey yazdıysa boşa gitmesin: anahtar varsa ses kesin yazıya dökülür, yoksa "Efendim?" der
+    if (!c && !kendi && acildi && s.goruldu > 3) c = { komut: ayar.anahtarVar ? s.metin : '', emin: false };
+    if (s.metin || s.adMetni) sonDuyulan = { metin: s.metin, ad: !!c, an: Date.now() };
+    if (!c || (komutAn && !c.komut)) { if (acildi && !komutAn) balonKapat(); return; }
+    const bekleniyordu = !!komutAn; komutKapat();
     if (st.konusuyor) sus();
     await petpi.cagir('seslenildi');
-    if (!c.komut) {
-      const no = ++sira, m = ['Efendim?', 'Buyur?', 'Buradayım!'][no % 3];
-      if (!onayId) balon(m, { adim: true });
-      if (ayar.ses.konussun) { st.konusuyor = true; soz = { metin: m, bitis: 0 }; await Konusma.soyle(m, { ...ayar.ses, motor: 'windows' }, async () => null, () => {}); if (no !== sira) return; st.konusuyor = false; soz.bitis = performance.now(); }
-      return dinle(s.mikrofon);
+    // Adından sonra konuşmaya devam etmiş ama yazıya dökülememiş olabilir
+    if (!c.komut && !(ayar.anahtarVar && s.sesli > ayar.petAdi.length * .1 + .4)) {
+      return efendim();
     }
-    sonSes = true; if (!onayId) balon('“' + c.komut + '”', { adim: true, sure: 6000 });
+    sonSes = true; if (!onayId) balon(c.komut ? '“' + c.komut + '”' : 'Bir saniye…', { adim: true, sure: 6000 });
     // Bir işe izin verirken yanlış duymaya yer yok: "evet" ancak kesin yazıya dökümle ya da düğmeyle geçer
     const yanit = await petpi.cagir('seslen', { komut: c.komut, emin: c.emin, ses: toB64(wav(s.ses, 16000)) });
-    if (yanit === 'degil') { sonSes = false; if (!onayId && !mesgul) $('balon').hidden = true; }
+    if (yanit === 'efendim') return efendim();
+    if (yanit === 'degil') { sonSes = false; if (!bekleniyordu) balonKapat(); else if (!onayId) balon('Seni duyamadım, bir daha söyler misin?', { adim: true, sure: 4000 }); }
   },
 };
 function ogret() {
@@ -108,7 +146,17 @@ async function dersAl(metin) {
 function yaziAc(sessizce) { $('giris').hidden = false; if (!sessizce) { petpi.cagir('odak', true); setTimeout(() => $('metin').focus(), 60); } }
 function yaziKapat() { $('giris').hidden = true; $('metin').value = ''; petpi.cagir('odak', false); }
 
+// Ayarlardaki mikrofon denemesi: seviyeleri ve son duyulanı bir dakika boyunca bildirir
+function dene() {
+  clearInterval(dene.t); sonDuyulan = null; const bas = Date.now();
+  dene.t = setInterval(() => {
+    const bitti = Date.now() - bas > 60000; if (bitti) clearInterval(dene.t);
+    petpi.cagir('mikrofon-durum', { bitti, acik: Kulak.acik, hazir: !!Kulak.adTanima, mikler: [...Kulak.mikler.values()].map(m => ({ ad: m.ad, ses: m.rms || 0 })), duyulan: sonDuyulan });
+  }, 200);
+}
+
 petpi.dinle(o => ({
+  dene,
   ayar: () => uygula(o),
   evre: () => { pet.stage = o.evre; },
   hareket: () => pet.play(o.adimlar),
